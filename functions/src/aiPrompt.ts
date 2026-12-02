@@ -33,7 +33,7 @@ export const actionSchema = {
       type: Type.OBJECT,
       description: "Preencha SOMENTE quando action=QUERY",
       properties: {
-        intent: { type: Type.STRING, enum: ["SPENDING", "INCOME", "BALANCE", "LIST", "BY_CATEGORY", "TOP_EXPENSES", "CARD", "BUDGET", "BILLS", "FORECASTS", "AGENDA", "SUMMARY", "COMPARE"] },
+        intent: { type: Type.STRING, enum: ["SPENDING", "INCOME", "BALANCE", "LIST", "BY_CATEGORY", "TOP_EXPENSES", "CARD", "BUDGET", "BILLS", "SUBSCRIPTIONS", "FORECASTS", "AGENDA", "SUMMARY", "COMPARE"] },
         startDate: { type: Type.STRING, description: "YYYY-MM-DD, início do período" },
         endDate: { type: Type.STRING, description: "YYYY-MM-DD, fim do período (inclusive)" },
         category: { type: Type.STRING, description: "Uma das categorias padrão, se a pergunta for sobre uma categoria" },
@@ -97,6 +97,7 @@ PALAVRA-CHAVE x CATEGORIA (muito importante):
 - CARD: fatura, limite do cartão ("quanto está a fatura do nubank", "quanto tenho de limite")
 - BUDGET: limites/orçamento por categoria ("estourei algum limite?")
 - BILLS: contas fixas ("quais contas faltam pagar", "contas do mês")
+- SUBSCRIPTIONS: assinaturas ("quais assinaturas eu tenho", "quanto pago de assinatura", "quando cobra a netflix" → search="netflix")
 - FORECASTS: previsões, o que tenho a receber/pagar previsto
 - AGENDA: compromissos, tarefas e lembretes ("o que tenho amanhã", "minha agenda da semana", "quando é o dentista") → eventKind conforme a pergunta (REMINDER para lembretes, TASK para tarefas, senão ALL); use search para o nome do evento
 - COMPARE: comparar com o mês passado ("estou gastando mais que mês passado?")

@@ -12,6 +12,7 @@ import {
   getDocs,
   setDoc,
 } from "firebase/firestore";
+import { dueCardCharges, isSubscription, activeIn, chargeId } from "./subscriptions";
 
 /** Como o saldo do topo de Finanças é calculado. */
 export type BalancePrefs = {
@@ -168,10 +169,11 @@ class FirestoreStore {
       this.transactions = items.sort(
         (a: any, b: any) => parseDate(b.date).getTime() - parseDate(a.date).getTime()
       );
+      this.markLoaded("transactions");
     });
 
-    bind<FixedBill>("fixedBills", (items) => (this.fixedBills = items));
-    bind<CreditCard>("creditCards", (items) => (this.creditCards = items));
+    bind<FixedBill>("fixedBills", (items) => { this.fixedBills = items; this.markLoaded("fixedBills"); });
+    bind<CreditCard>("creditCards", (items) => { this.creditCards = items; this.markLoaded("creditCards"); });
     bind<Forecast>("forecasts", (items) => (this.forecasts = items));
     bind<BudgetLimit>("budgetLimits", (items) => (this.budgetLimits = items));
     bind<CalendarEvent>("events", (items) => (this.events = items));
@@ -304,6 +306,14 @@ class FirestoreStore {
   }
 
   async deleteTransaction(id: string) {
+    const t: any = this.transactions.find((x) => x.id === id);
+    // cobrança de assinatura apagada à mão: marca o mês como pulado para não ser recriada
+    if (t?.subscriptionId && t?.subscriptionMonth) {
+      const b = this.fixedBills.find((x) => x.id === t.subscriptionId);
+      if (b && !(b.skippedMonths || []).includes(t.subscriptionMonth)) {
+        await updateDoc(doc(db, "fixedBills", b.id), { skippedMonths: [...(b.skippedMonths || []), t.subscriptionMonth] });
+      }
+    }
     await deleteDoc(doc(db, "transactions", id));
   }
 
@@ -322,9 +332,79 @@ class FirestoreStore {
 
   // ---------------- FIXED BILLS ----------------
 
+  // ─── assinaturas ───────────────────────────────────────────────────────────
+  private loadedCols = new Set<string>();
+  private chargeTimer: any = null;
+  private creatingCharges = new Set<string>();
+
+  private markLoaded(col: string) {
+    this.loadedCols.add(col);
+    // só gera cobranças com os três conjuntos carregados (senão acharia que nada existe e duplicaria)
+    if (["transactions", "fixedBills", "creditCards"].every((c) => this.loadedCols.has(c))) {
+      clearTimeout(this.chargeTimer);
+      this.chargeTimer = setTimeout(() => this.ensureSubscriptionCharges().catch((e) => console.error("assinaturas", e)), 1500);
+    }
+  }
+
+  /** Lança na fatura as cobranças de assinatura no cartão que já venceram e ainda não existem. Id fixo = nunca duplica. */
+  async ensureSubscriptionCharges() {
+    if (!this.uid) return;
+    const pending = dueCardCharges(this.fixedBills, this.creditCards, this.transactions, new Date())
+      .filter((p) => !this.creatingCharges.has(p.id));
+    for (const p of pending) {
+      this.creatingCharges.add(p.id);
+      try {
+        await setDoc(doc(db, "transactions", p.id), { ...p.data, uid: this.uid, createdAt: Timestamp.now() });
+      } finally {
+        this.creatingCharges.delete(p.id);
+      }
+    }
+  }
+
+  /** Assinaturas ativas no mês (para o painel). */
+  getSubscriptionsByMonth(month: number, year: number) {
+    const key = `${year}-${String(month + 1).padStart(2, "0")}`;
+    return this.fixedBills.filter((b) => isSubscription(b) && activeIn(b, key)).map((b) => this.billForMonth(b, key));
+  }
+
+  /** Lançamento que a assinatura de cartão gerou naquele mês, se já foi cobrada. */
+  getSubscriptionCharge(billId: string, monthKey: string) {
+    return this.transactions.find((t) => t.id === chargeId(billId, monthKey));
+  }
+
+  async addSubscription(data: { name: string; baseValue: number; category: string; dueDay: number; startMonth: string; paymentMethod: "PIX" | "CARD"; cardId?: string | null; frequency: "MONTHLY" | "YEARLY" }) {
+    if (!this.uid) return null;
+    const ref = await addDoc(this.col("fixedBills"), {
+      ...data, kind: "SUBSCRIPTION", isRecurring: true, cardId: data.paymentMethod === "CARD" ? data.cardId || null : null,
+      paidMonths: [], skippedMonths: [], uid: this.uid, createdAt: Timestamp.now(),
+    });
+    this.ensureSubscriptionCharges().catch(() => {});
+    return ref.id;
+  }
+
+  async updateSubscription(id: string, data: Partial<FixedBill>) {
+    const patch: any = { ...data };
+    if (patch.paymentMethod === "PIX") patch.cardId = null;
+    await updateDoc(doc(db, "fixedBills", id), patch);
+    this.ensureSubscriptionCharges().catch(() => {});
+  }
+
+  /** Cancela: para de cobrar a partir do próximo mês (o deste mês, se já foi cobrado, fica). */
+  async cancelSubscription(id: string) {
+    const b = this.fixedBills.find((x) => x.id === id);
+    if (!b) return;
+    const now = new Date();
+    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const chargedThisMonth = !!this.getSubscriptionCharge(id, key) || (b.paidMonths || []).includes(key);
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+    const endedAt = chargedThisMonth ? key : prevKey;
+    await updateDoc(doc(db, "fixedBills", id), { endedAt: endedAt < b.startMonth ? b.startMonth : endedAt, ...(endedAt < b.startMonth ? { skippedMonths: [...(b.skippedMonths || []), b.startMonth] } : {}) });
+  }
+
   getFixedBillsByMonth(month: number, year: number) {
     const currentMonthStr = `${year}-${String(month + 1).padStart(2, "0")}`;
-    return this.fixedBills.filter((bill) => {
+    return this.fixedBills.filter((bill) => !isSubscription(bill)).filter((bill) => {
       if (currentMonthStr < bill.startMonth) return false;
       if ((bill as any).endedAt && currentMonthStr > (bill as any).endedAt) return false;
       if (bill.skippedMonths.includes(currentMonthStr)) return false;

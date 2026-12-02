@@ -38,6 +38,8 @@ import {
 import { store } from "../services/firestoreStore";
 import { useHideValues, brl } from '../services/privacy';
 import { SpendingBreakdown, IncomeExpenseChart } from './FinanceCharts';
+import SubscriptionsPanel from './SubscriptionsPanel';
+import { chargesIn } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#F43F5E', '#0EA5E9', '#64748B'];
@@ -187,7 +189,11 @@ const FinanceDashboard: React.FC = () => {
     };
 
     const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
-    const unpaidFixedBills = fixedBills.filter(b => !b.paidMonths.includes(monthKey));
+    // assinaturas no Pix entram em "a pagar" como conta fixa; as de cartão já estão na fatura
+    const unpaidFixedBills = [
+        ...fixedBills,
+        ...store.getSubscriptionsByMonth(selectedMonth, selectedYear).filter(b => b.paymentMethod !== 'CARD' && chargesIn(b, monthKey)),
+    ].filter(b => !b.paidMonths.includes(monthKey));
     const pendingCardInvoices = creditCards.map(c => {
         const val = store.calculateCardInvoice(c.id, selectedMonth, selectedYear);
         const isPaid = store.isInvoicePaid(c.id, selectedMonth, selectedYear);
@@ -343,6 +349,8 @@ const FinanceDashboard: React.FC = () => {
                                 )}
                             </div>
                         </div>
+
+                        <SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} />
 
                         <div className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex justify-between items-center mb-4">

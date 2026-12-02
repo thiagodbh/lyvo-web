@@ -29,6 +29,12 @@ export interface FixedBill {
   endMonth?: string | null;
   /** Ajustes de um mês só ("YYYY-MM" → valores daquele mês), feitos em "alterar somente este mês" */
   overrides?: Record<string, Partial<Pick<FixedBill, 'name' | 'baseValue' | 'dueDay' | 'category'>>>;
+  /** BILL (conta fixa, padrão) ou SUBSCRIPTION (assinatura: Netflix, Spotify...) */
+  kind?: 'BILL' | 'SUBSCRIPTION';
+  /** Assinatura: paga no Pix (vira conta a pagar) ou no cartão (vira compra na fatura, sozinha) */
+  paymentMethod?: 'PIX' | 'CARD';
+  cardId?: string | null;
+  frequency?: 'MONTHLY' | 'YEARLY';
 }
 
 export interface CreditCard {

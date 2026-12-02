@@ -2,11 +2,12 @@
 // A IA só interpreta a pergunta e devolve um filtro (QueryDetails); TODA conta é feita aqui,
 // em cima dos dados do próprio usuário — números exatos, sem a IA inventar valores.
 // Módulo puro (sem Firebase) para poder ser testado isolado.
+import { isSubscription, isCardSubscription, nextCharge, monthlyEquivalent, chargesIn } from './subscriptions';
 import type { BudgetLimit, CalendarEvent, CreditCard, FixedBill, Forecast, Transaction } from '../types';
 
 export type QueryIntent =
   | 'SPENDING' | 'INCOME' | 'BALANCE' | 'LIST' | 'BY_CATEGORY' | 'TOP_EXPENSES'
-  | 'CARD' | 'BUDGET' | 'BILLS' | 'FORECASTS' | 'AGENDA' | 'SUMMARY' | 'COMPARE';
+  | 'CARD' | 'BUDGET' | 'BILLS' | 'SUBSCRIPTIONS' | 'FORECASTS' | 'AGENDA' | 'SUMMARY' | 'COMPARE';
 
 export type QueryDetails = {
   intent: QueryIntent;
@@ -286,7 +287,7 @@ function answer(q: QueryDetails, d: AssistantData, today: Date, start: string, e
     case 'BILLS': {
       const month = monthKey(q.startDate ? start : ymd(today));
       const m = Number(month.slice(5));
-      const bills = d.fixedBills.filter((b) => month >= b.startMonth && !(b.endedAt && month > b.endedAt) && !(b.skippedMonths || []).includes(month))
+      const bills = d.fixedBills.filter((b) => !isSubscription(b) || (!isCardSubscription(b) && chargesIn(b, month))).filter((b) => month >= b.startMonth && !(b.endedAt && month > b.endedAt) && !(b.skippedMonths || []).includes(month))
         .map((b) => ({ ...b, ...(b.overrides?.[month] || {}) }));
       if (!bills.length) return 'Você não tem contas fixas cadastradas.';
       const open = bills.filter((b) => !(b.paidMonths || []).includes(month)).sort((a, b) => a.dueDay - b.dueDay);
@@ -297,6 +298,19 @@ function answer(q: QueryDetails, d: AssistantData, today: Date, start: string, e
       else msg += '\n\nTodas pagas ✅';
       if (paid.length && open.length) msg += `\n\nJá pagas: ${paid.map((b) => b.name.trim()).join(', ')}.`;
       return msg;
+    }
+    case 'SUBSCRIPTIONS': {
+      const key = monthKey(ymd(today));
+      const subs = d.fixedBills.filter((b) => isSubscription(b) && key >= b.startMonth && !(b.endedAt && key > b.endedAt))
+        .filter((b) => matchSearch({ description: b.name }, q.search));
+      if (!subs.length) return q.search ? `Não achei assinatura com "${q.search}".` : 'Você não tem assinaturas cadastradas. Dá para cadastrar em Finanças → Assinaturas.';
+      const total = subs.reduce((s, b) => s + monthlyEquivalent(b), 0);
+      const lines = subs.sort((a, b) => b.baseValue - a.baseValue).map((b) => {
+        const card = isCardSubscription(b) ? d.creditCards.find((c) => c.id === b.cardId) : null;
+        const nx = nextCharge(b, today);
+        return `• ${b.name.trim()} — ${money(b.baseValue)}${b.frequency === 'YEARLY' ? '/ano' : '/mês'} (${card ? `💳 ${card.name.trim()}` : 'Pix'})${nx ? ` · próxima ${fmtDay(nx.date)}` : ''}`;
+      });
+      return `🔁 Suas assinaturas: ${money(total)} por mês${subs.length > 1 ? ` (${money(total * 12)} por ano)` : ''}.\n\n${lines.join('\n')}`;
     }
     case 'FORECASTS': {
       const month = monthKey(q.startDate ? start : ymd(today));
@@ -358,7 +372,7 @@ export function summary(d: AssistantData, today = new Date()): string {
     else if (b.monthlyLimit && s >= b.monthlyLimit * 0.8) tips.push(`🟡 ${b.category} já em ${Math.round((s / b.monthlyLimit) * 100)}% do limite.`);
   }
   const mk = monthKey(t);
-  const openBills = d.fixedBills.filter((b) => mk >= b.startMonth && !(b.endedAt && mk > b.endedAt) && !(b.skippedMonths || []).includes(mk) && !(b.paidMonths || []).includes(mk))
+  const openBills = d.fixedBills.filter((b) => !isSubscription(b) || (!isCardSubscription(b) && chargesIn(b, mk))).filter((b) => mk >= b.startMonth && !(b.endedAt && mk > b.endedAt) && !(b.skippedMonths || []).includes(mk) && !(b.paidMonths || []).includes(mk))
     .map((b) => ({ ...b, ...(b.overrides?.[mk] || {}) }));
   if (openBills.length) tips.push(`🧾 ${openBills.length} conta(s) fixa(s) a pagar: ${money(sum(openBills.map((b) => ({ value: b.baseValue }))))}.`);
   const nowKey = `${t}${pad(today.getHours())}:${pad(today.getMinutes())}`;

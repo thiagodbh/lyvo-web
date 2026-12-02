@@ -1,3 +1,4 @@
+import { isSubscription, isCardSubscription, chargesIn } from '../services/subscriptions';
 import { useGoogleLogin } from '@react-oauth/google';
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus, X, RefreshCw, MapPin, Clock } from 'lucide-react';
@@ -369,6 +370,13 @@ const AgendaView: React.FC = () => {
                 if (monthStr < bill.startMonth) return;
                 if ((bill as any).endedAt && monthStr >= (bill as any).endedAt) return;
                 if (bill.skippedMonths.includes(monthStr)) return;
+                if (isSubscription(bill)) {
+                  // assinatura: aparece só nos meses em que cobra; no cartão, "paga" = já lançada na fatura
+                  if (!chargesIn(bill, monthStr)) return;
+                  const paid = isCardSubscription(bill) ? !!store.getSubscriptionCharge(bill.id, monthStr) : bill.paidMonths.includes(monthStr);
+                  items.push({ id: `bill-${bill.id}`, title: `${bill.name} (assinatura)`, value: bill.baseValue, isPaid: paid });
+                  return;
+                }
                 items.push({ id: `bill-${bill.id}`, title: bill.name, value: bill.baseValue, isPaid: bill.paidMonths.includes(monthStr) });
               });
 
