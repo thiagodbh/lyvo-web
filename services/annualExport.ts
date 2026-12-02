@@ -1,8 +1,6 @@
-// Planilha do relatório anual (.xlsx): Resumo (DRE com fórmulas), Lançamentos e Imposto de Renda.
+// Planilha do relatório anual (.xlsx): Resumo (DRE com fórmulas) e Lançamentos.
 // O exceljs é carregado só quando o usuário clica em baixar (não pesa na abertura do app).
-import {
-  buildDRE, buildIR, EDUCATION_LIMIT, Entry, formatDoc, irLabel, isValidDoc, MONTHS, ReportFilters, DRE, IRSummary,
-} from './annualReport';
+import { buildDRE, Entry, MONTHS, ReportFilters, DRE } from './annualReport';
 
 const TEAL = 'FF0D9488', TEAL_SOFT = 'FFE6F4F2', GRAY = 'FFF1F5F9', LINE = 'FFE2E8F0', INK = 'FF0F172A', MUTED = 'FF64748B';
 const MONEY = '"R$" #,##0.00;[Red]-"R$" #,##0.00;"–"';
@@ -11,19 +9,17 @@ const PCT = '0.0%;[Red]-0.0%;"–"';
 const col = (n: number) => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 
 export async function downloadAnnualXlsx(opts: {
-  filters: ReportFilters; entries: Entry[]; irEntries: Entry[]; userName?: string; filterText: string;
+  filters: ReportFilters; entries: Entry[]; userName?: string; filterText: string;
 }) {
   const ExcelJS: any = (await import('exceljs')).default;
   const { filters: f, entries } = opts;
   const dre = buildDRE(entries, f.from, f.to);
-  const ir = buildIR(opts.irEntries, f.year);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Lyvo';
   wb.created = new Date();
 
   resumo(wb, dre, f, opts);
   lancamentos(wb, entries, f);
-  impostoDeRenda(wb, ir, f.year);
 
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -193,13 +189,9 @@ function lancamentos(wb: any, entries: Entry[], f: ReportFilters) {
     { header: f.basis === 'CAIXA' ? 'Mês' : 'Mês de competência', key: 'month', width: 12 },
     { header: 'Tipo', key: 'type', width: 9 },
     { header: 'Categoria', key: 'cat', width: 20 },
-    { header: 'Descrição', key: 'desc', width: 38 },
+    { header: 'Descrição', key: 'desc', width: 42 },
     { header: 'Origem', key: 'src', width: 16 },
     { header: 'Valor', key: 'value', width: 14 },
-    { header: 'Classificação IR', key: 'ir', width: 30 },
-    { header: 'CPF/CNPJ', key: 'doc', width: 20 },
-    { header: 'Prestador / fonte', key: 'prov', width: 24 },
-    { header: 'Beneficiário', key: 'who', width: 16 },
   ];
   header(ws.getRow(1));
   const sorted = [...entries].sort((a, b) => (a.t.date < b.t.date ? -1 : 1));
@@ -213,10 +205,6 @@ function lancamentos(wb: any, entries: Entry[], f: ReportFilters) {
       desc: e.t.description,
       src: e.source,
       value: e.type === 'INCOME' ? e.value : -e.value,
-      ir: e.ir.kind === 'NONE' ? '' : irLabel(e.ir.kind, e.type) + (e.ir.suggested ? ' (sugerido)' : ''),
-      doc: e.ir.doc ? formatDoc(e.ir.doc) : '',
-      prov: e.ir.provider || '',
-      who: e.ir.kind !== 'NONE' && e.type === 'EXPENSE' ? (e.ir.who || 'Titular') : '',
     });
     row.getCell('date').numFmt = 'dd/mm/yyyy';
     row.getCell('value').numFmt = MONEY;
@@ -227,122 +215,6 @@ function lancamentos(wb: any, entries: Entry[], f: ReportFilters) {
   const tot = ws.addRow({ desc: 'Saldo dos lançamentos filtrados', value: { formula: `SUBTOTAL(109,G2:G${n})`, result: sorted.reduce((s, e) => s + (e.type === 'INCOME' ? e.value : -e.value), 0) } });
   tot.getCell('value').numFmt = MONEY;
   band(tot, TEAL_SOFT);
-  ws.autoFilter = { from: 'A1', to: `K${n}` };
-  setup(ws);
-}
-
-// ─── Imposto de Renda ────────────────────────────────────────────────────────
-function impostoDeRenda(wb: any, ir: IRSummary, year: number) {
-  const ws = wb.addWorksheet('Imposto de Renda', { views: [{ showGridLines: false }] });
-  ws.columns = [{ width: 40 }, ...Array(12).fill({ width: 12 }), { width: 15 }];
-  title(ws, `Imposto de Renda — ano-calendário ${year} (declaração ${year + 1})`,
-    'Organiza o que você lançou no Lyvo para facilitar a declaração. Confira com seus comprovantes e informes de rendimentos; não substitui um contador.', 14);
-  let r = 4;
-
-  const sectionTitle = (t: string) => {
-    ws.mergeCells(r, 1, r, 14);
-    const c = ws.getCell(r, 1);
-    c.value = t;
-    c.font = { bold: true, size: 12, color: { argb: TEAL } };
-    r++;
-  };
-
-  // Rendimentos por tipo e mês
-  sectionTitle('1. Rendimentos recebidos');
-  const h = ws.getRow(r++);
-  h.values = ['Tipo de rendimento', ...MONTHS, 'Total no ano'];
-  header(h);
-  if (!ir.income.length) { ws.getCell(r++, 1).value = 'Nenhum rendimento lançado no ano.'; }
-  for (const g of ir.income) {
-    const row = ws.getRow(r);
-    row.getCell(1).value = irLabel(g.kind, 'INCOME');
-    g.months.forEach((v, i) => { row.getCell(i + 2).value = v; row.getCell(i + 2).numFmt = MONEY; });
-    row.getCell(14).value = { formula: `SUM(B${r}:M${r})`, result: g.total };
-    row.getCell(14).numFmt = MONEY;
-    row.getCell(14).font = { bold: true };
-    lineBelow(row);
-    r++;
-  }
-  if (ir.income.some((g) => g.kind === 'TRIB_PF')) {
-    ws.mergeCells(r, 1, r, 14);
-    ws.getCell(r, 1).value = 'Rendimento de pessoa física ou do exterior exige carnê-leão: apuração e pagamento mês a mês, até o último dia útil do mês seguinte.';
-    ws.getCell(r, 1).font = { size: 9, italic: true, color: { argb: 'FFC2410C' } };
-    r++;
-  }
-  r++;
-
-  // Pagamentos dedutíveis, agrupados como a ficha "Pagamentos Efetuados" pede
-  sectionTitle('2. Pagamentos dedutíveis (ficha "Pagamentos Efetuados")');
-  const ph = ws.getRow(r++);
-  ph.values = ['Prestador / descrição', 'Tipo', '', 'CPF/CNPJ', '', '', 'Beneficiário', '', 'Lançamentos', '', '', '', '', 'Valor pago'];
-  header(ph);
-  ws.mergeCells(r - 1, 2, r - 1, 3); ws.mergeCells(r - 1, 4, r - 1, 6); ws.mergeCells(r - 1, 7, r - 1, 8); ws.mergeCells(r - 1, 9, r - 1, 13);
-  if (!ir.deductions.length) { ws.getCell(r++, 1).value = 'Nenhum pagamento dedutível classificado no ano.'; }
-  for (const d of ir.deductions) {
-    for (const g of d.groups) {
-      const row = ws.getRow(r);
-      row.getCell(1).value = g.provider;
-      row.getCell(2).value = irLabel(d.kind, 'EXPENSE');
-      row.getCell(4).value = g.doc ? formatDoc(g.doc) : 'FALTA INFORMAR';
-      if (!isValidDoc(g.doc) && d.kind !== 'PREVIDENCIA') row.getCell(4).font = { bold: true, color: { argb: 'FFDC2626' } };
-      row.getCell(7).value = g.who;
-      row.getCell(9).value = g.entries.length;
-      row.getCell(9).alignment = { horizontal: 'left' };
-      row.getCell(14).value = g.total;
-      row.getCell(14).numFmt = MONEY;
-      ws.mergeCells(r, 2, r, 3); ws.mergeCells(r, 4, r, 6); ws.mergeCells(r, 7, r, 8); ws.mergeCells(r, 9, r, 13);
-      lineBelow(row);
-      r++;
-    }
-    const t = ws.getRow(r);
-    t.getCell(1).value = `Total ${irLabel(d.kind, 'EXPENSE')}`;
-    t.getCell(14).value = d.total;
-    t.getCell(14).numFmt = MONEY;
-    for (let c = 1; c <= 14; c++) t.getCell(c);
-    band(t, TEAL_SOFT);
-    r++;
-  }
-  r++;
-
-  // Limites
-  sectionTitle('3. Limites');
-  if (ir.education.length) {
-    for (const e of ir.education) {
-      const row = ws.getRow(r++);
-      row.getCell(1).value = `Educação — ${e.who}`;
-      row.getCell(2).value = `pago ${e.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} · dedutível até ${EDUCATION_LIMIT.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} por pessoa`;
-      row.getCell(14).value = e.deductible;
-      row.getCell(14).numFmt = MONEY;
-    }
-  }
-  const p = ws.getRow(r++);
-  p.getCell(1).value = 'Previdência privada (PGBL) — teto de 12% dos tributáveis';
-  p.getCell(14).value = ir.pgblCap;
-  p.getCell(14).numFmt = MONEY;
-  const s = ws.getRow(r++);
-  s.getCell(1).value = 'Saúde não tem limite. Farmácia, estética e academia não entram.';
-  s.getCell(1).font = { size: 9, italic: true, color: { argb: MUTED } };
-  r++;
-
-  // Pendências
-  sectionTitle('4. Pendências antes de declarar');
-  if (!ir.missingDoc.length && !ir.suggested.length) ws.getCell(r++, 1).value = 'Nenhuma pendência. ✓';
-  for (const e of ir.missingDoc) {
-    const row = ws.getRow(r++);
-    row.getCell(1).value = `${e.t.description} (${String(e.t.date).slice(8, 10)}/${String(e.t.date).slice(5, 7)})`;
-    row.getCell(2).value = 'Falta CPF/CNPJ do prestador';
-    row.getCell(2).font = { color: { argb: 'FFDC2626' } };
-    row.getCell(14).value = e.value;
-    row.getCell(14).numFmt = MONEY;
-  }
-  const sug = ir.suggested.filter((e) => !ir.missingDoc.includes(e));
-  for (const e of sug) {
-    const row = ws.getRow(r++);
-    row.getCell(1).value = `${e.t.description} (${String(e.t.date).slice(8, 10)}/${String(e.t.date).slice(5, 7)})`;
-    row.getCell(2).value = `Classificado automaticamente como ${irLabel(e.ir.kind, e.type)} — confirme`;
-    row.getCell(2).font = { color: { argb: 'FFC2410C' } };
-    row.getCell(14).value = e.value;
-    row.getCell(14).numFmt = MONEY;
-  }
+  ws.autoFilter = { from: 'A1', to: `G${n}` };
   setup(ws);
 }
