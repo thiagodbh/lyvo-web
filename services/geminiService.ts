@@ -38,7 +38,8 @@ function calendarContext(t: Date) {
   const m0 = new Date(t.getFullYear(), t.getMonth(), 1), m1 = new Date(t.getFullYear(), t.getMonth() + 1, 0);
   const p0 = new Date(t.getFullYear(), t.getMonth() - 1, 1), p1 = new Date(t.getFullYear(), t.getMonth(), 0);
   const add = (n: number) => iso(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
-  return `[Datas] hoje=${iso(t)}; ontem=${add(-1)}; amanhã=${add(1)}; esta semana=${iso(mon)} a ${iso(sun)}; semana passada=${iso(lastMon)} a ${iso(lastSun)}; próximos 7 dias=${iso(t)} a ${add(7)}; este mês=${iso(m0)} a ${iso(m1)}; mês passado=${iso(p0)} a ${iso(p1)}. `;
+  const back = (n: number) => iso(new Date(t.getFullYear(), t.getMonth() - n, 1));
+  return `[Datas] hoje=${iso(t)}; ontem=${add(-1)}; amanhã=${add(1)}; esta semana=${iso(mon)} a ${iso(sun)}; semana passada=${iso(lastMon)} a ${iso(lastSun)}; próximos 7 dias=${iso(t)} a ${add(7)}; este mês=${iso(m0)} a ${iso(m1)}; mês passado=${iso(p0)} a ${iso(p1)}; últimos 30 dias=${add(-30)} a ${iso(t)}; últimos 3 meses=${back(2)} a ${iso(t)}; últimos 6 meses=${back(5)} a ${iso(t)}; este ano=${t.getFullYear()}-01-01 a ${iso(t)}. Para "de X até hoje" use endDate=hoje. `;
 }
 
 /** Nomes reais das categorias e cartões do usuário, para a IA filtrar pelo nome certo. */

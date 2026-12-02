@@ -75,8 +75,13 @@ export function resolveRange(q: QueryDetails, today: Date) {
   if (a && b) { start = a[0]; end = b[1]; }
   else if (a) {
     start = a[0]; end = a[1];
-    // só o dia 1º sem fim: a IA quis dizer o mês inteiro ("em novembro")
-    if (start === end && start.endsWith('-01')) end = ymd(new Date(+start.slice(0, 4), +start.slice(5, 7), 0));
+    if (start === end && start.endsWith('-01')) {
+      // só o dia 1º sem fim: a IA quis dizer o mês inteiro ("em novembro")
+      end = ymd(new Date(+start.slice(0, 4), +start.slice(5, 7), 0));
+    } else if (start === end && start < ymd(today) && !(q.endDate === undefined && q.intent === 'AGENDA')) {
+      // data passada sem fim ("desde 02/09", "últimos 3 meses"): vai até hoje
+      if (!q.endDate) end = ymd(today);
+    }
   }
   else if (b) { start = first; end = b[1]; }
   else { start = first; end = last; }
@@ -104,7 +109,10 @@ const matchCategory = (t: { category?: string }, cat?: string) => !cat || norm(t
 const matchSearch = (t: { description?: string }, s?: string) => {
   if (!s) return true;
   const desc = norm(t.description);
-  return norm(s).split(/\s+/).filter(Boolean).every((w) => desc.includes(w) || (w.length > 3 && w.endsWith('s') && desc.includes(w.slice(0, -1))));
+  const hit = (term: string) => norm(term).split(/\s+/).filter(Boolean)
+    .every((w) => desc.includes(w) || (w.length > 3 && w.endsWith('s') && desc.includes(w.slice(0, -1))));
+  // "barbearia e netflix", "uber, 99": qualquer um dos termos serve
+  return s.split(/\s*(?:,|;|\/|\be\b|\bou\b)\s*/i).map((x) => x.trim()).filter(Boolean).some(hit);
 };
 function findCard(cards: CreditCard[], name?: string) {
   if (!name) return null;
