@@ -39,7 +39,7 @@ import { store } from "../services/firestoreStore";
 import { useHideValues, brl } from '../services/privacy';
 import { SpendingBreakdown, IncomeExpenseChart } from './FinanceCharts';
 import SubscriptionsPanel from './SubscriptionsPanel';
-import { chargesIn } from '../services/subscriptions';
+import { chargesIn, upcomingCardCharges } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#F43F5E', '#0EA5E9', '#64748B'];
@@ -194,8 +194,11 @@ const FinanceDashboard: React.FC = () => {
         ...fixedBills,
         ...store.getSubscriptionsByMonth(selectedMonth, selectedYear).filter(b => b.paymentMethod !== 'CARD' && chargesIn(b, monthKey)),
     ].filter(b => !b.paidMonths.includes(monthKey));
+    // assinaturas no cartão que ainda vão cair na fatura deste mês: já contam na previsão
+    const upcomingSubs = upcomingCardCharges(store.fixedBills, creditCards, store.transactions, monthKey);
+    const upcomingByCard = (cardId: string) => upcomingSubs.filter(u => u.cardId === cardId).reduce((s, u) => s + u.value, 0);
     const pendingCardInvoices = creditCards.map(c => {
-        const val = store.calculateCardInvoice(c.id, selectedMonth, selectedYear);
+        const val = store.calculateCardInvoice(c.id, selectedMonth, selectedYear) + upcomingByCard(c.id);
         const isPaid = store.isInvoicePaid(c.id, selectedMonth, selectedYear);
         return { card: c, val, isPaid };
     }).filter(item => !item.isPaid && item.val > 0);
@@ -403,6 +406,9 @@ const FinanceDashboard: React.FC = () => {
                                                         )}
                                                     </div>
                                                     <p className={`text-xl font-bold ${invoicePaid ? 'text-gray-400 line-through decoration-1' : 'text-gray-900'}`}>{formatCurrency(currentInvoice)}</p>
+                                                    {!invoicePaid && upcomingByCard(card.id) > 0 && (
+                                                        <p className="text-[10px] text-gray-400 mt-0.5">+ {formatCurrency(upcomingByCard(card.id))} de assinaturas a lançar</p>
+                                                    )}
                                                 </div>
 
                                                 <div>

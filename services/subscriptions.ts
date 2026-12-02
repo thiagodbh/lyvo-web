@@ -104,3 +104,25 @@ export function dueCardCharges(bills: FixedBill[], cards: CreditCard[], transact
 
 /** Valor por mês para o total do painel (anual dividido por 12). */
 export const monthlyEquivalent = (b: FixedBill) => (b.frequency === 'YEARLY' ? (Number(b.baseValue) || 0) / 12 : Number(b.baseValue) || 0);
+
+/**
+ * Cobranças de assinatura que ainda vão cair na fatura `invoiceKey` (YYYY-MM) e não foram lançadas.
+ * Serve para a previsão de saídas: a fatura "real" só tem o que já foi cobrado.
+ * A compra entra na fatura do mês dela (antes do melhor dia) ou na do mês seguinte (a partir dele).
+ */
+export function upcomingCardCharges(bills: FixedBill[], cards: CreditCard[], transactions: Transaction[], invoiceKey: string): { bill: FixedBill; cardId: string; date: string; value: number }[] {
+  const existing = new Set(transactions.map((t) => t.id));
+  const out: { bill: FixedBill; cardId: string; date: string; value: number }[] = [];
+  for (const b of bills) {
+    if (!isCardSubscription(b)) continue;
+    const card = cards.find((c) => c.id === b.cardId);
+    if (!card) continue;
+    for (const key of [addMonths(invoiceKey, -1), invoiceKey]) {
+      if (!chargesIn(b, key)) continue;
+      const date = chargeDate(b, key);
+      if (billingMonthFor(date, card) !== invoiceKey || existing.has(chargeId(b.id, key))) continue;
+      out.push({ bill: b, cardId: card.id, date, value: Number(b.overrides?.[key]?.baseValue ?? b.baseValue) || 0 });
+    }
+  }
+  return out;
+}
