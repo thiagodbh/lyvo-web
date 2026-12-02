@@ -50,7 +50,7 @@ export const aiAssistant = onCall({ secrets: [GEMINI_API_KEY], timeoutSeconds: 3
     response = await ai.models.generateContent({
       model: AI_MODEL,
       contents: [{ role: "user", parts }],
-      config: { systemInstruction, responseMimeType: "application/json", responseSchema: actionSchema, thinkingConfig: { thinkingBudget: 0 } },
+      config: { systemInstruction, responseMimeType: "application/json", responseSchema: actionSchema, thinkingConfig: { thinkingBudget: 0 }, temperature: 0 },
     });
   } catch (e: any) {
     await db().doc(`aiUsage/${month}`).set({ errors: FV.increment(1) }, { merge: true }).catch(() => undefined);

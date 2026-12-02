@@ -331,7 +331,7 @@ const ChatInterface: React.FC = () => {
           try {
             const qd = { ...(res.data.queryDetails || { intent: 'SUMMARY' }) };
             // "de outubro até hoje": a IA às vezes esquece o fim; o texto do usuário manda
-            if (/at[ée]\s+(hoje|agora)/i.test(text) && !qd.endDate) { const t = new Date(); qd.endDate = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
+            if (/at[ée]\s+(hoje|agora)|\bdesde\b|[úu]ltim[oa]s?\s+\d*\s*(dias|semanas|meses)/i.test(text) && !qd.endDate) { const t = new Date(); qd.endDate = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
             answer = answerQuery(qd, {
               transactions: store.transactions, creditCards: store.creditCards, fixedBills: store.fixedBills,
               forecasts: store.forecasts, budgetLimits: store.budgetLimits, events: store.events,
