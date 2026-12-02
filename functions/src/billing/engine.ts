@@ -153,6 +153,27 @@ export async function processEvent(
   const plan = resolvePlan(cfg, ev);
   const uid = meta.forceUid || await findUidByEmail(ev.email);
   const sign = REVENUE_SIGN[ev.type] ?? 0;
+
+  // O mesmo pagamento pode chegar por dois caminhos (ex.: webhook antigo e novo da LastLink, cada um com um Id
+  // de evento diferente). A trava é pelo id do pagamento: create() é atômico, então só o primeiro conta.
+  if (sign !== 0 && !ev.isTest && ev.externalPaymentId) {
+    const lockId = `${ev.provider}_${sign > 0 ? "in" : "out"}_${String(ev.externalPaymentId).replace(/[\/.#$\[\]]/g, "_")}`.slice(0, 400);
+    try {
+      await db().collection("billingPaymentLocks").doc(lockId).create({ eventId: id, at: admin.firestore.FieldValue.serverTimestamp() });
+    } catch (e: any) {
+      if (Number(e?.code) !== 6 && !/already exists/i.test(String(e?.message))) throw e;
+      const first = (await db().collection("billingPaymentLocks").doc(lockId).get()).data()?.eventId || null;
+      await evRef.set({
+        provider: ev.provider, rawType: ev.rawType, type: ev.type, email: ev.email, name: ev.name ?? null,
+        uid: uid || null, matched: !!uid, planId: plan?.id ?? null, amount: ev.amount, revenue: 0, currency: ev.currency,
+        externalPaymentId: ev.externalPaymentId, externalSubscriptionId: ev.externalSubscriptionId ?? null,
+        externalProductIds: ev.externalProductIds, occurredAt: TS.fromDate(ev.occurredAt),
+        receivedAt: admin.firestore.FieldValue.serverTimestamp(), isTest: false, endpoint: meta.endpoint,
+        result: "duplicate", duplicateOf: first, rawJson: rawJson.slice(0, 60000),
+      });
+      return { id, result: "duplicate" };
+    }
+  }
   const revenue = ev.isTest ? 0 : sign * (ev.amount ?? (sign ? plan?.price ?? 0 : 0));
 
   let result: ProcessResult = "no_change";

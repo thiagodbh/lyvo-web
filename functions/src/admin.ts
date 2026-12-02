@@ -133,14 +133,30 @@ async function loadUsers() {
     db().collection("billingEvents").where("revenue", "!=", 0).get(),
   ]);
   const paidByUid = new Map<string, number>();
-  events.docs.forEach((d) => {
-    const e = d.data();
+  dedupePayments(events.docs.map((d) => d.data())).forEach((e) => {
     if (e.uid && !e.isTest) paidByUid.set(e.uid, (paidByUid.get(e.uid) || 0) + (e.revenue || 0));
   });
   const docMap = new Map(docs.docs.map((d) => [d.id, { ...d.data(), __exists: true }]));
   const authMap = new Map(authUsers.map((a) => [a.uid, a]));
   const uids = new Set([...authMap.keys(), ...docMap.keys()]);
   return [...uids].map((uid) => buildRow(authMap.get(uid), uid, docMap.get(uid) || {}, paidByUid, now));
+}
+
+/**
+ * Mesmo pagamento recebido duas vezes (antes da trava por id de pagamento existir) conta uma vez só.
+ * Mantém o primeiro recebido; as cópias ficam com receita zero só nas contas do painel.
+ */
+export function dedupePayments<T extends Record<string, any>>(events: T[]): T[] {
+  const seen = new Set<string>();
+  const dup = new Set<number>();
+  events.map((e, i) => ({ e, i }))
+    .sort((a, b) => (ms(a.e.receivedAt) || 0) - (ms(b.e.receivedAt) || 0))
+    .forEach(({ e, i }) => {
+      if (!e.externalPaymentId || !e.revenue || e.isTest) return;
+      const k = `${e.provider}|${e.externalPaymentId}|${e.revenue > 0 ? "+" : "-"}`;
+      if (seen.has(k)) dup.add(i); else seen.add(k);
+    });
+  return events.map((e, i) => (dup.has(i) ? { ...e, revenue: 0, result: "duplicate", duplicate: true } : e));
 }
 
 // ─── overview ───────────────────────────────────────────────────────────────
@@ -150,7 +166,7 @@ async function overview() {
   const planById = new Map(cfg.plans.map((p) => [p.id, p]));
   const users = await loadUsers();
   const evSnap = await db().collection("billingEvents").where("receivedAt", ">=", TS.fromMillis(now - 400 * DAY)).get();
-  const events = evSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any)).filter((e) => !e.isTest);
+  const events = dedupePayments(evSnap.docs.map((d) => ({ id: d.id, ...d.data() } as any)).filter((e) => !e.isTest));
 
   const paying = users.filter((u) => u.hasAccess && ["active", "past_due", "canceled"].includes(u.status));
   const mrr = paying.reduce((s, u) => {
@@ -280,7 +296,7 @@ async function getUser(uid: string) {
     const { rawJson, ...rest } = d.data();
     evMap.set(d.id, { id: d.id, ...rest, occurredAt: ms(rest.occurredAt), receivedAt: ms(rest.receivedAt), hasRaw: !!rawJson });
   });
-  const paid = new Map<string, number>([[uid, [...evMap.values()].reduce((s, e) => s + (e.isTest ? 0 : e.revenue || 0), 0)]]);
+  const paid = new Map<string, number>([[uid, dedupePayments([...evMap.values()]).reduce((s, e) => s + (e.isTest ? 0 : e.revenue || 0), 0)]]);
   return {
     row: buildRow(authRec, uid, { ...u, __exists: docSnap.exists }, paid, Date.now()),
     profile: { birthDate: u.birthDate || "", gender: u.gender || "" },
@@ -461,10 +477,10 @@ async function listBilling(d: any) {
     db().collection("subscriptions").get(),
   ]);
   return {
-    events: ev.docs.map((x) => {
+    events: dedupePayments(ev.docs.map((x) => {
       const { rawJson, accessBefore, accessAfter, ...e } = x.data();
-      return { id: x.id, ...e, occurredAt: ms(e.occurredAt), receivedAt: ms(e.receivedAt), hasRaw: !!rawJson };
-    }),
+      return { id: x.id, ...e, occurredAt: ms(e.occurredAt), receivedAt: ms(e.receivedAt), hasRaw: !!rawJson } as any;
+    })),
     subscriptions: subs.docs.map((x) => {
       const s = x.data();
       return { id: x.id, ...s, createdAt: ms(s.createdAt), nextChargeAt: ms(s.nextChargeAt), lastSyncedAt: ms(s.lastSyncedAt), startedAt: ms(s.startedAt), lastPaymentAt: ms(s.lastPaymentAt), currentPeriodEnd: ms(s.currentPeriodEnd), canceledAt: ms(s.canceledAt), updatedAt: ms(s.updatedAt) };
@@ -510,7 +526,7 @@ async function gateways() {
   const recent = await db().collection("billingEvents").where("receivedAt", ">=", since).get();
   const errors = await db().collection("webhookErrors").where("at", ">=", since).get();
   return PROVIDERS.map((p) => {
-    const evs = recent.docs.map((x) => x.data()).filter((e) => e.provider === p);
+    const evs = dedupePayments(recent.docs.map((x) => x.data()).filter((e) => e.provider === p));
     const last = evs.map((e) => ms(e.receivedAt) || 0).sort((a, b) => b - a)[0] || null;
     const token = secrets.tokens?.[p] || null;
     return {
@@ -710,7 +726,7 @@ async function costs() {
   const months = [cur, prevMonth(cur), prevMonth(prevMonth(cur))];
   const from = monthStart(months[2]);
   const evSnap = await db().collection("billingEvents").where("receivedAt", ">=", TS.fromMillis(from)).get();
-  const events = evSnap.docs.map((d) => d.data()).filter((e) => !e.isTest && e.revenue);
+  const events = dedupePayments(evSnap.docs.map((d) => d.data())).filter((e) => !e.isTest && e.revenue);
   const users = await loadUsers();
   const emailOf = new Map(users.map((u) => [u.uid, u.email]));
   const fixedTotal = cfg.fixed.reduce((s, f) => s + (Number(f.amountBrl) || 0), 0);
