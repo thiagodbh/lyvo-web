@@ -80,16 +80,17 @@ export function SpendingBreakdown({ items, fmt, hidden }: { items: { name: strin
 // ─── Entradas x saídas nos últimos meses ─────────────────────────────────────
 type MonthRow = { month: string; income: number; expense: number };
 
-export function IncomeExpenseChart({ data, fmt, hidden }: { data: MonthRow[]; fmt: Fmt; hidden: boolean }) {
+export function IncomeExpenseChart({ data, fmt, hidden, summary }: { data: MonthRow[]; fmt: Fmt; hidden: boolean; summary?: { label: string; value: number } }) {
   if (!data.some((d) => d.income || d.expense)) return <Empty text="Sem movimentação nos últimos meses." />;
   const rows = data.map((d) => ({ ...d, month: d.month.replace('.', ''), result: d.income - d.expense }));
-  const last = rows[rows.length - 1];
+  const lastRow = rows[rows.length - 1];
+  const last = summary ? { month: '', result: summary.value } : lastRow;
 
   return (
     <div className="flex h-full flex-col">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-gray-500">Resultado de {last.month}</p>
+          <p className="text-xs text-gray-500">{summary ? summary.label : `Resultado de ${lastRow.month}`}</p>
           <p className={`text-2xl font-bold tracking-tight ${last.result >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
             {hidden ? fmt(0) : `${last.result >= 0 ? '+' : '−'} ${fmt(Math.abs(last.result))}`}
           </p>

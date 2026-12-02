@@ -39,6 +39,7 @@ import { store } from "../services/firestoreStore";
 import { useHideValues, brl } from '../services/privacy';
 import { SpendingBreakdown, IncomeExpenseChart } from './FinanceCharts';
 import SubscriptionsPanel from './SubscriptionsPanel';
+import AnnualReport from './AnnualReport';
 import { chargesIn, upcomingCardCharges } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
@@ -56,6 +57,7 @@ const FinanceDashboard: React.FC = () => {
     const today = new Date();
     const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+    const [showAnnual, setShowAnnual] = useState(false);
 
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [fixedBills, setFixedBills] = useState<FixedBill[]>([]);
@@ -172,21 +174,6 @@ const FinanceDashboard: React.FC = () => {
         }
     };
 
-    const handleExportCSV = () => {
-        const allTrans = store.transactions;
-        const header = "Data,Descricao,Categoria,Valor,Tipo\n";
-        const rows = allTrans.map(t => {
-            const date = formatDate(t.date);
-            return `${date},${t.description.replace(/,/g, '')},${t.category},${t.value},${t.type}`;
-        }).join("\n");
-        const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.setAttribute("download", `relatorio_financeiro_${selectedYear}_${selectedMonth + 1}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
 
     const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
     // assinaturas no Pix entram em "a pagar" como conta fixa; as de cartão já estão na fatura
@@ -639,12 +626,12 @@ const FinanceDashboard: React.FC = () => {
                             <BarChart2 className="w-6 h-6 text-lyvo-primary" />
                             Inteligência Financeira
                         </h2>
-                        <button 
-                            onClick={handleExportCSV}
-                            className="bg-green-50 text-green-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-green-100 transition-colors"
+                        <button
+                            onClick={() => setShowAnnual(true)}
+                            className="bg-lyvo-primary/10 text-lyvo-primary px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-lyvo-primary/20 transition-colors"
                         >
-                            <Download className="w-4 h-4" />
-                            Exportar CSV
+                            <FileText className="w-4 h-4" />
+                            Relatório anual
                         </button>
                     </div>
 
@@ -663,6 +650,8 @@ const FinanceDashboard: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {showAnnual && <AnnualReport onClose={() => setShowAnnual(false)} initialYear={selectedYear} />}
 
             {selectedCardForDetails && (
               <CardDetailModal 
