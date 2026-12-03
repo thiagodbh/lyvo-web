@@ -1,7 +1,7 @@
 import { isSubscription, isCardSubscription, chargesIn } from '../services/subscriptions';
 import { useGoogleLogin } from '@react-oauth/google';
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, X, RefreshCw, MapPin, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, X, RefreshCw, MapPin, Clock, Check, ArrowLeftRight } from 'lucide-react';
 import { store } from "../services/firestoreStore";
 import { CalendarEvent, CalendarConnection, CalendarCategory } from '../types';
 import { getFunctions, httpsCallable } from "firebase/functions";
@@ -109,6 +109,26 @@ const MiniCalendar: React.FC<{ selectedDate: Date; onSelect: (d: Date) => void }
 // ─── Componente principal ─────────────────────────────────────────────────────
 type ViewMode = 'DAY' | 'WEEK' | 'MONTH';
 
+/** Marca "G" do Google (botão de conectar com o Google). */
+const GoogleG: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+  </svg>
+);
+
+const BANNER_KEY = 'lyvo_gcal_banner_hidden_until';
+const bannerHidden = () => { try { return Number(localStorage.getItem(BANNER_KEY) || 0) > Date.now(); } catch { return false; } };
+const syncTime = (iso?: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const today = isSameDate(d, new Date());
+  return today ? `hoje às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+};
+
 const AgendaView: React.FC = () => {
       const [viewMode, setViewMode] = useState<ViewMode>('WEEK');
       const [selectedDate, setSelectedDate] = useState(new Date());
@@ -127,6 +147,12 @@ const AgendaView: React.FC = () => {
       const [categoryDraft, setCategoryDraft] = useState({ name: '', color: '#3b82f6' });
       const gridRef = useRef<HTMLDivElement>(null);
       const hasAutoSynced = useRef(false);
+      const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+      const [hideBanner, setHideBanner] = useState(bannerHidden());
+      const googleConn = connections.find(c => c.source === 'GOOGLE');
+      const isConnected = googleConn?.connectionStatus === 'CONNECTED';
+      const openSync = () => { setSyncMsg(null); setShowSyncModal(true); };
+      const dismissBanner = () => { try { localStorage.setItem(BANNER_KEY, String(Date.now() + 7 * 864e5)); } catch { /* */ } setHideBanner(true); };
     
       const fns = getFunctions(getApp(), "us-central1");
       const googleConnectFn = httpsCallable(fns, "googleConnect");
@@ -227,16 +253,16 @@ const AgendaView: React.FC = () => {
                                     await googleConnectFn({ code: codeResponse.code });
                                     const result: any = await googleSyncFn({});
                                     setForceUpdate(p => p + 1);
-                                    setShowSyncModal(false);
-                                    alert(`Sincronizados: ${result.data?.count ?? 0} eventos do Google!`);
+                                    setShowSyncModal(true);
+                                    setSyncMsg({ ok: true, text: `Conectado! ${result.data?.count ?? 0} evento(s) do Google trazidos para o Lyvo.` });
                         } catch (error: any) {
                                     console.error('Erro Google:', error);
-                                    alert('Falha ao conectar:\n\n' + (error?.message || JSON.stringify(error)));
+                                    setSyncMsg({ ok: false, text: 'Não deu para conectar agora. Tente de novo em instantes.' });
                         } finally {
                                     setIsSyncing(false);
                         }
               },
-              onError: (err) => { console.error(err); alert('Falha no login Google.'); },
+              onError: (err) => { console.error(err); setSyncMsg({ ok: false, text: 'O login no Google foi cancelado ou falhou.' }); },
       });
     
       const handleManualSync = async () => {
@@ -244,9 +270,10 @@ const AgendaView: React.FC = () => {
                         setIsSyncing(true);
                         const result: any = await googleSyncFn({});
                         setForceUpdate(p => p + 1);
-                        alert(`Atualizados: ${result.data?.count ?? 0} eventos!`);
+                        setSyncMsg({ ok: true, text: `Tudo em dia: ${result.data?.count ?? 0} evento(s) atualizados.` });
               } catch (error: any) {
-                        alert('Erro ao sincronizar:\n\n' + (error?.message || JSON.stringify(error)));
+                        console.error(error);
+                        setSyncMsg({ ok: false, text: 'Não deu para sincronizar agora. Tente de novo em instantes.' });
               } finally {
                         setIsSyncing(false);
               }
@@ -670,10 +697,23 @@ const AgendaView: React.FC = () => {
                                   )}
                                 </div>
                             </div>
-                            <button onClick={handleManualSync} disabled={isSyncing}
-                                          className="flex items-center gap-2 text-xs text-blue-600 hover:text-blue-800 px-1 mt-auto disabled:opacity-50">
-                                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                                {isSyncing ? 'Sincronizando...' : 'Atualizar Google Agenda'}
+                            <button onClick={openSync}
+                                          className={`mt-auto w-full rounded-2xl border p-3 text-left transition-shadow hover:shadow-md ${isConnected ? 'border-gray-200 bg-white' : 'border-blue-200 bg-blue-50'}`}>
+                                      <span className="flex items-center gap-2">
+                                                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-sm"><GoogleG /></span>
+                                                <span className="text-xs font-bold text-gray-800">Google Agenda</span>
+                                      </span>
+                                      {isConnected ? (
+                                        <span className="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500">
+                                          <span className={`h-2 w-2 rounded-full ${isSyncing ? 'animate-pulse bg-amber-400' : 'bg-emerald-500'}`} />
+                                          {isSyncing ? 'Sincronizando…' : `Conectado${syncTime(googleConn?.lastSyncDate) ? ' · ' + syncTime(googleConn?.lastSyncDate) : ''}`}
+                                        </span>
+                                      ) : (
+                                        <>
+                                          <span className="mt-2 block text-[11px] leading-snug text-gray-600">Veja seus compromissos do Google aqui e os do Lyvo lá.</span>
+                                          <span className="mt-2 block rounded-lg bg-blue-600 py-1.5 text-center text-xs font-bold text-white">Conectar</span>
+                                        </>
+                                      )}
                             </button>
                     </aside>
               
@@ -681,10 +721,10 @@ const AgendaView: React.FC = () => {
                     <div className="flex flex-col flex-1 overflow-hidden">
                     
                         {/* Toolbar */}
-                            <header className="flex items-center gap-2 px-4 py-2 border-b border-gray-200 bg-white shrink-0">
+                            <header className="flex items-center gap-1.5 md:gap-2 px-3 md:px-4 py-2 border-b border-gray-200 bg-white shrink-0">
                                       <span className="hidden md:block text-lg font-bold text-gray-800 mr-1">Agenda</span>
                                       <button onClick={goToday}
-                                                      className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                                      className="shrink-0 border border-gray-300 rounded-lg px-2 md:px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
                                                   Hoje
                                       </button>
                                       <button onClick={() => navigate('prev')} className="p-1.5 hover:bg-gray-100 rounded-full">
@@ -696,23 +736,38 @@ const AgendaView: React.FC = () => {
                                       <h2 className="text-sm md:text-xl font-normal text-gray-800 flex-1 capitalize truncate min-w-0">{headerTitle()}</h2>
                             
                                 {/* Seletor de visualizacao */}
-                                      <div className="flex border border-gray-300 rounded-lg overflow-hidden">
+                                      <div className="flex shrink-0 border border-gray-300 rounded-lg overflow-hidden">
                                           {(['DAY', 'WEEK', 'MONTH'] as const).map((mode) => (
                                 <button key={mode} onClick={() => setViewMode(mode)}
-                                                    className={`px-3 py-1.5 text-sm font-medium transition-colors border-l first:border-l-0 border-gray-300
+                                                    className={`px-2 md:px-3 py-1.5 text-sm font-medium transition-colors border-l first:border-l-0 border-gray-300
                                                                       ${viewMode === mode ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}>
                                     {mode === 'DAY' ? 'Dia' : mode === 'WEEK' ? 'Semana' : 'Mes'}
                                 </button>
                               ))}
                                       </div>
                             
-                                {/* Botao sync mobile */}
-                                      <button onClick={() => setShowSyncModal(true)}
-                                                      className="md:hidden p-2 hover:bg-gray-100 rounded-full text-gray-600">
-                                                  <RefreshCw className="w-5 h-5" />
+                                {/* Google Agenda: sempre visível, mostra se está conectado */}
+                                      <button onClick={openSync} title={isConnected ? 'Google Agenda conectado' : 'Conectar Google Agenda'}
+                                                      aria-label={isConnected ? 'Google Agenda conectado' : 'Conectar Google Agenda'}
+                                                      className={`relative flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1.5 text-sm font-semibold transition-colors md:px-3 ${isConnected ? 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' : 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'}`}>
+                                                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white"><GoogleG className="h-3.5 w-3.5" /></span>
+                                                  <span className="hidden lg:inline">{isConnected ? 'Google Agenda' : 'Conectar Google Agenda'}</span>
+                                                  {isConnected && <span className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${isSyncing ? 'animate-pulse bg-amber-400' : 'bg-emerald-500'}`} />}
                                       </button>
                             </header>
                     
+                        {/* Convite no celular, onde o botão do topo é só o ícone (some quando conecta; "agora não" esconde por 7 dias) */}
+                            {!isConnected && !hideBanner && (
+                              <div className="flex shrink-0 items-center gap-3 border-b border-blue-100 bg-blue-50 px-4 py-2.5 md:hidden">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white shadow-sm"><GoogleG /></span>
+                                <p className="min-w-0 flex-1 text-xs leading-snug text-gray-700 sm:text-sm">
+                                  <b>Conecte seu Google Agenda.</b> <span className="hidden sm:inline">Seus compromissos aparecem aqui e o que você marca no Lyvo vai para lá.</span><span className="sm:hidden">Tudo numa agenda só.</span>
+                                </p>
+                                <button onClick={openSync} className="shrink-0 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">Conectar</button>
+                                <button onClick={dismissBanner} aria-label="Agora não" className="shrink-0 rounded-full p-1 text-gray-400 hover:bg-white"><X className="h-4 w-4" /></button>
+                              </div>
+                            )}
+
                         {/* Conteudo da agenda */}
                             <div className="flex-1 overflow-hidden flex flex-col">
                                 {viewMode === 'MONTH' && renderMonthView()}
@@ -727,52 +782,84 @@ const AgendaView: React.FC = () => {
                             <Plus className="w-7 h-7" />
                     </button>
               
-                  {/* Modal Sincronizacao */}
+                  {/* Modal Google Agenda */}
                   {showSyncModal && (
-                          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm">
-                                    <div className="bg-white w-full sm:w-[90%] max-w-sm rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
-                                                <div className="flex justify-between items-center mb-6">
-                                                              <h2 className="text-xl font-bold text-gray-800">Sincronizar Agendas</h2>
-                                                              <button onClick={() => setShowSyncModal(false)} className="p-2 bg-gray-100 rounded-full text-gray-600">
-                                                                              <X className="w-5 h-5" />
-                                                              </button>
-                                                </div>
-                                                <div className="space-y-4 mb-6">
-                                                    {connections.map(conn => (
-                                              <div key={conn.id} className="flex items-center justify-between p-4 border border-gray-100 rounded-2xl bg-gray-50">
-                                                                <div className="flex items-center space-x-3">
-                                                                                    <div className={`w-10 h-10 rounded-full flex items-center justify-center ${conn.source === 'GOOGLE' ? 'bg-white shadow-sm' : 'bg-blue-100'}`}>
-                                                                                        {conn.source === 'GOOGLE' ? <span className="font-bold text-blue-500 text-lg">G</span> : <span className="font-bold text-blue-600 text-lg">L</span>}
-                                                                                        </div>
-                                                                                    <div>
-                                                                                                          <p className="font-bold text-gray-800 text-sm">{conn.accountName}</p>
-                                                                                                          <p className="text-[10px] text-gray-400">
-                                                                                                              {conn.connectionStatus === 'CONNECTED'
-                                                                                                                                            ? `Sync: ${new Date(conn.lastSyncDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                                                                                                                                            : 'Desconectado'}
-                                                                                                              </p>
-                                                                                        </div>
-                                                                </div>
-                                                                <button onClick={() => toggleConnection(conn.id)}
-                                                                                        className={`w-12 h-7 rounded-full p-1 transition-colors duration-300 ${conn.connectionStatus === 'CONNECTED' ? 'bg-green-500' : 'bg-gray-300'}`}>
-                                                                                    <div className={`w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-300 ${conn.connectionStatus === 'CONNECTED' ? 'translate-x-5' : 'translate-x-0'}`} />
-                                                                </button>
-                                              </div>
-                                            ))}
-                                                              <button onClick={() => loginComGoogle()} disabled={isSyncing}
-                                                                                  className="w-full py-3 border-2 border-dashed border-gray-300 rounded-xl text-gray-500 font-medium text-sm hover:bg-gray-50 flex items-center justify-center space-x-2 disabled:opacity-50">
-                                                                              <Plus className="w-4 h-4" />
-                                                                              <span>{isSyncing ? 'Conectando...' : 'Conectar Google Calendar'}</span>
-                                                              </button>
-                                                </div>
-                                                <button onClick={() => { setShowSyncModal(false); setForceUpdate(p => p + 1); }}
-                                                                  className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:bg-blue-700 transition">
-                                                              Concluido
-                                                </button>
-                                    </div>
+                    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center" onClick={() => setShowSyncModal(false)}>
+                      <div className="w-full max-w-sm rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl" onClick={e => e.stopPropagation()}
+                        style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}>
+                        <div className="mb-5 flex items-start justify-between">
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white shadow-md ring-1 ring-gray-100"><GoogleG className="h-6 w-6" /></span>
+                            <ArrowLeftRight className="h-4 w-4 text-gray-300" />
+                            <img src="/brand/lyvo-icon-128.png" alt="" className="h-11 w-11 rounded-2xl object-contain shadow-md ring-1 ring-gray-100" />
                           </div>
-                    )}
-              
+                          <button onClick={() => setShowSyncModal(false)} aria-label="Fechar" className="rounded-full bg-gray-100 p-2 text-gray-600"><X className="h-5 w-5" /></button>
+                        </div>
+
+                        <h2 className="text-xl font-bold text-gray-900">Google Agenda</h2>
+                        {isConnected ? (
+                          <p className="mt-1 text-sm text-gray-500">Suas agendas estão vinculadas. O que muda num lado aparece no outro.</p>
+                        ) : (
+                          <p className="mt-1 text-sm text-gray-500">Vincule o Lyvo ao seu Google Agenda e tenha tudo num lugar só.</p>
+                        )}
+
+                        {isConnected ? (
+                          <div className="mt-5 rounded-2xl border border-gray-100 bg-gray-50 p-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="flex items-center gap-1.5 text-sm font-bold text-gray-800">
+                                  <span className={`h-2 w-2 rounded-full ${isSyncing ? 'animate-pulse bg-amber-400' : googleConn?.connectionStatus === 'CONNECTED' ? 'bg-emerald-500' : 'bg-gray-300'}`} />
+                                  Conectado
+                                </p>
+                                <p className="truncate text-xs text-gray-500">{googleConn?.accountName}{syncTime(googleConn?.lastSyncDate) ? ` · atualizado ${syncTime(googleConn?.lastSyncDate)}` : ''}</p>
+                              </div>
+                              <button onClick={() => googleConn && toggleConnection(googleConn.id)} aria-label="Pausar sincronização"
+                                className="h-7 w-12 shrink-0 rounded-full bg-green-500 p-1 transition-colors">
+                                <div className="h-5 w-5 translate-x-5 transform rounded-full bg-white shadow-md transition-transform" />
+                              </button>
+                            </div>
+                            <button onClick={handleManualSync} disabled={isSyncing}
+                              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60">
+                              <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                              {isSyncing ? 'Sincronizando…' : 'Sincronizar agora'}
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <ul className="mt-5 space-y-2.5 text-sm text-gray-700">
+                              {['Seus compromissos do Google aparecem no Lyvo', 'O que você marca no Lyvo vai para o Google', 'Atualiza sozinho toda vez que você abre a agenda'].map(t => (
+                                <li key={t} className="flex items-start gap-2.5">
+                                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50"><Check className="h-3.5 w-3.5 text-emerald-600" /></span>{t}
+                                </li>
+                              ))}
+                            </ul>
+                            {googleConn && (
+                              <button onClick={() => toggleConnection(googleConn.id)}
+                                className="mt-5 w-full rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                                Retomar sincronização de {googleConn.accountName}
+                              </button>
+                            )}
+                            <button onClick={() => loginComGoogle()} disabled={isSyncing}
+                              className={`${googleConn ? 'mt-2' : 'mt-6'} flex w-full items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white py-3 text-sm font-semibold text-gray-800 shadow-sm hover:bg-gray-50 disabled:opacity-60`}>
+                              <GoogleG className="h-5 w-5" />
+                              {isSyncing ? 'Conectando…' : googleConn ? 'Conectar outra conta' : 'Conectar com o Google'}
+                            </button>
+                            <p className="mt-3 text-center text-[11px] text-gray-400">O Lyvo só acessa os eventos da sua agenda. Dá para desligar quando quiser.</p>
+                          </>
+                        )}
+
+                        {syncMsg && (
+                          <p className={`mt-4 rounded-xl px-3 py-2 text-sm ${syncMsg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{syncMsg.text}</p>
+                        )}
+
+                        <button onClick={() => { setShowSyncModal(false); setForceUpdate(p => p + 1); }}
+                          className="mt-5 w-full rounded-xl bg-blue-600 py-3.5 font-bold text-white shadow-lg hover:bg-blue-700">
+                          Concluído
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Modal Criar/Editar Evento */}
                   {showEditModal && editingEvent && (
                           <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
