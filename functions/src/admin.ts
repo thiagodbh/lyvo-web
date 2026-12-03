@@ -638,6 +638,10 @@ async function health(): Promise<{ at: number; checks: Check[] }> {
   const stAt = ms(st?.at);
   add({ id: "olimpo_sync", label: "Conferência automática Olimpo (15 min)", status: stAt && now - stAt < 40 * 60e3 ? "ok" : "warn",
     detail: stAt ? `Última execução ${brDate(stAt)} · ${st?.synced ?? 0} conferida(s), ${st?.errors ?? 0} erro(s).` : "Ainda não rodou. Roda a cada 15 minutos depois do deploy." });
+  const gs = (await db().doc("systemStatus/googleSync").get()).data();
+  const gsAt = ms(gs?.lastRunAt);
+  add({ id: "google_sync", label: "Google Agenda em segundo plano (30 min)", status: gsAt && now - gsAt < 70 * 60e3 ? (gs?.failed ? "warn" : "ok") : "warn",
+    detail: gsAt ? `Última execução ${brDate(gsAt)} · ${gs?.ok ?? 0} agenda(s) atualizada(s)${gs?.failed ? `, ${gs.failed} com falha` : ""}.` : "Ainda não rodou. Roda a cada 30 minutos depois do deploy." });
   const md = await db().collection("metricsDaily").orderBy("at", "desc").limit(1).get();
   add({ id: "daily", label: "Rotina diária de vencimentos (03:10)", status: md.empty ? "warn" : "ok",
     detail: md.empty ? "Ainda não rodou. Roda toda madrugada às 03:10." : `Última execução: ${md.docs[0].id}.` });

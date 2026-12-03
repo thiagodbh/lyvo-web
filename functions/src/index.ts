@@ -321,6 +321,88 @@ async function getAccessToken(uid: string, clientId: string, clientSecret: strin
   return data.access_token;
 }
 
+// ─── Sincronização do Google em segundo plano ────────────────────────────────
+// Traz para o Lyvo o que mudou no Google Agenda desde a última passada, mesmo com o app fechado,
+// para a agenda e o assistente do chat estarem sempre em dia. Só busca o que mudou (updatedMin) e
+// apaga do Lyvo o que foi apagado no Google.
+async function googleBackgroundSync() {
+  const db = admin.firestore();
+  const conns = await db.collection("calendarConnections")
+    .where("source", "==", "GOOGLE").where("connectionStatus", "==", "CONNECTED").get();
+  const uids = [...new Set(conns.docs.map((d) => d.data().uid as string).filter(Boolean))];
+  const clientId = GOOGLE_CLIENT_ID.value(), clientSecret = GOOGLE_CLIENT_SECRET.value();
+  let ok = 0, failed = 0;
+  for (const uid of uids) {
+    try { await syncGoogleChanges(uid, clientId, clientSecret); ok++; }
+    catch (e: any) {
+      failed++;
+      const msg = String(e?.message || e);
+      // acesso revogado no Google: mostra "desconectado" no app para a pessoa reconectar
+      if (/invalid_grant|revoked|expired/i.test(msg)) {
+        await Promise.all(conns.docs.filter((d) => d.data().uid === uid).map((d) => d.ref.update({ connectionStatus: "DISCONNECTED" })));
+      }
+      console.error("googleBackgroundSync", uid, msg);
+    }
+  }
+  await db.doc("systemStatus/googleSync").set({ lastRunAt: admin.firestore.FieldValue.serverTimestamp(), users: uids.length, ok, failed }, { merge: true });
+}
+
+async function syncGoogleChanges(uid: string, clientId: string, clientSecret: string) {
+  const db = admin.firestore();
+  const gRef = db.collection("googleConnections").doc(uid);
+  const g = (await gRef.get()).data() || {};
+  const startedAt = new Date();
+  const since: Date | null = g.bgSyncedAt?.toDate?.() || null;
+  const token = await getAccessToken(uid, clientId, clientSecret);
+
+  const now = Date.now();
+  const params = new URLSearchParams({
+    singleEvents: "true", showDeleted: "true", maxResults: "250",
+    timeMin: new Date(now - 30 * 864e5).toISOString(),
+    timeMax: new Date(now + 90 * 864e5).toISOString(),
+  });
+  // margem de 10 min para não perder nada entre uma passada e outra
+  if (since) params.set("updatedMin", new Date(since.getTime() - 10 * 60e3).toISOString());
+
+  const eventsCol = db.collection("events");
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    if (pageToken) params.set("pageToken", pageToken);
+    const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+    const data: any = await r.json();
+    if (!r.ok) throw new Error(data?.error?.message || `Google ${r.status}`);
+    for (const ge of data.items || []) {
+      const found = await eventsCol.where("uid", "==", uid).where("googleEventId", "==", ge.id).limit(1).get();
+      if (ge.status === "cancelled") {
+        if (!found.empty && found.docs[0].data().source === "GOOGLE") await found.docs[0].ref.delete();
+        continue;
+      }
+      const dateTime = ge.start?.dateTime || ge.start?.date || null;
+      if (!dateTime) continue;
+      const payload: any = {
+        title: ge.summary || "(Sem titulo)", dateTime, location: ge.location || "", description: ge.description || "",
+      };
+      if (found.empty) {
+        await eventsCol.add({ ...payload, uid, googleEventId: ge.id, source: "GOOGLE", color: "border-blue-500",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+      } else {
+        const cur = found.docs[0].data();
+        // evento criado no Lyvo e espelhado no Google: o Lyvo é a origem, não sobrescreve
+        if (cur.source !== "GOOGLE") continue;
+        if (cur.title !== payload.title || cur.dateTime !== payload.dateTime || cur.location !== payload.location || cur.description !== payload.description) {
+          await found.docs[0].ref.update({ ...payload, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        }
+      }
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken && ++pages < 10);
+
+  await gRef.set({ bgSyncedAt: admin.firestore.Timestamp.fromDate(startedAt) }, { merge: true });
+  const conn = await db.collection("calendarConnections").where("uid", "==", uid).where("source", "==", "GOOGLE").limit(1).get();
+  if (!conn.empty) await conn.docs[0].ref.update({ lastSyncDate: startedAt.toISOString() });
+}
+
 // ─── googlePushEvent ─────────────────────────────────────────────────────────
 export const googlePushEvent = onCall(
   { secrets: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET] },
@@ -392,8 +474,12 @@ export const googleDeleteEvent = onCall(
 );
 
 // ─── sendEventReminders (roda a cada 5 minutos) ──────────────────────────────
-export const sendEventReminders = onSchedule("every 5 minutes", async () => {
+export const sendEventReminders = onSchedule({ schedule: "every 5 minutes", secrets: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET], timeoutSeconds: 300 }, async () => {
   const now = new Date();
+  // a cada 30 min, no mesmo agendador (um job a mais no Cloud Scheduler sairia do plano gratuito)
+  if (now.getUTCMinutes() % 30 < 5) {
+    await googleBackgroundSync().catch((e) => console.error("googleBackgroundSync", e));
+  }
   const windowStart = new Date(now.getTime() - 5 * 60 * 1000);
   const windowEnd   = new Date(now.getTime() + 5 * 60 * 1000);
 
