@@ -263,8 +263,6 @@ function buildAlerts(cfg: BillingConfig, users: any[], events: any[], now: numbe
   if (unmatchedPlan.length) alerts.push({ level: "warning", title: `${unmatchedPlan.length} pagamento(s) sem plano identificado`, detail: "Cadastre o ID do produto/oferta do gateway no plano correspondente.", link: "plans" });
   const pastDue = users.filter((u) => u.status === "past_due");
   if (pastDue.length) alerts.push({ level: "warning", title: `${pastDue.length} assinatura(s) em atraso`, detail: "Ainda com acesso no período de carência.", link: "subscriptions?filter=past_due" });
-  const legacy = events.filter((e) => e.endpoint === "legacy" && now - (ms(e.receivedAt) || 0) < 30 * DAY);
-  if (legacy.length) alerts.push({ level: "critical", title: "Webhook antigo da LastLink ainda em uso", detail: "O endpoint antigo não tem token. Troque a URL no painel da LastLink pela nova (aba Gateways) e desligue o legado.", link: "gateways" });
   for (const p of PROVIDERS) {
     const pc = cfg.providers[p];
     if (pc?.enabled && !pc.validated) alerts.push({ level: "warning", title: `${pc.label} habilitado sem validação`, detail: "Envie um evento de teste e confira o mapeamento antes de usar em produção.", link: "gateways" });
@@ -561,7 +559,6 @@ async function saveConfig(req: CallableRequest, d: any) {
     providers: c.providers,
     trialDays: Math.max(1, Math.min(7, Number(c.trialDays) || 3)),
     graceDays: Math.max(0, Math.min(15, Number(c.graceDays) || 0)),
-    allowLegacyLastlink: !!c.allowLegacyLastlink,
   };
   await db().doc("config/billing").set({ ...clean, updatedAt: FV.serverTimestamp() });
   await audit(req, "save_billing_config", null, { reason: d.reason || null, before: JSON.parse(JSON.stringify(before)), after: clean });
@@ -649,11 +646,8 @@ async function health(): Promise<{ at: number; checks: Check[] }> {
   const recent = await db().collection("billingEvents").where("receivedAt", ">=", TS.fromMillis(now - 30 * DAY)).get();
   const ev = recent.docs.map((d) => d.data());
   const llV2 = ev.filter((e) => e.provider === "lastlink" && e.endpoint === "v2").length;
-  const llLegacy = ev.filter((e) => e.endpoint === "legacy").length;
   add({ id: "lastlink_url", label: "Webhook novo da LastLink (com token)", status: llV2 > 0 ? "ok" : secrets.tokens?.lastlink ? "warn" : "fail", link: "gateways",
     detail: llV2 > 0 ? `${llV2} evento(s) recebido(s) pela URL nova em 30 dias.` : secrets.tokens?.lastlink ? "URL gerada, mas nenhum evento chegou por ela ainda. Confirme que foi colada na LastLink." : "Gere a URL em Gateways e cole no painel da LastLink." });
-  add({ id: "legacy", label: "Webhook antigo da LastLink desligado", status: cfg.allowLegacyLastlink ? (llLegacy ? "fail" : "warn") : "ok", link: "gateways",
-    detail: cfg.allowLegacyLastlink ? `Ainda aceita eventos sem token${llLegacy ? ` (${llLegacy} nos últimos 30 dias)` : ""}. Desligue depois de migrar a URL.` : "Desligado." });
 
   const users = await db().collection("users").get();
   const withUsage = users.docs.filter((d) => d.data().usage).length;

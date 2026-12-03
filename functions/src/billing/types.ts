@@ -63,7 +63,6 @@ export interface BillingConfig {
   trialDays: number;
   graceDays: number;
   /** aceita o endpoint antigo da LastLink sem token (transição) */
-  allowLegacyLastlink: boolean;
   updatedAt?: unknown;
 }
 
@@ -125,7 +124,6 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   },
   trialDays: 3,
   graceDays: 3,
-  allowLegacyLastlink: true,
 };
 
 export const INTERVAL_DAYS: Record<PlanInterval, number> = {

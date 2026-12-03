@@ -68,21 +68,6 @@ export const billingWebhook = onRequest({ secrets: [OLIMPO_API_KEY] }, async (re
   }
 });
 
-// ─── Webhook LastLink antigo (sem token) — só enquanto a URL não for trocada ─
-export const lastlinkWebhook = onRequest(async (req, res) => {
-  const cfg = await getBillingConfig();
-  if (!cfg.allowLegacyLastlink) { res.status(410).send("Endpoint desativado. Use billingWebhook/lastlink."); return; }
-  try {
-    const ev = ADAPTERS.lastlink.normalize({ body: req.body || {}, headers: req.headers as any, query: req.query as any });
-    if (!ev || !ev.email) { res.status(400).send("E-mail nao encontrado."); return; }
-    const r = await processEvent(ev, JSON.stringify(req.body), { endpoint: "legacy" });
-    res.status(200).json(r);
-  } catch (e: any) {
-    await admin.firestore().collection("webhookErrors").add({ provider: "lastlink", at: admin.firestore.FieldValue.serverTimestamp(), error: String(e?.message || e), legacy: true });
-    res.status(500).send("Erro interno.");
-  }
-});
-
 // ─── Gatilhos de dados ──────────────────────────────────────────────────────
 // Novo cadastro: aplica pagamento feito antes da conta existir.
 export const onUserCreated = onDocumentCreated("users/{uid}", async (event) => {

@@ -70,7 +70,7 @@ export default function PaymentsPage() {
         <Segmented value={f} onChange={setF} options={[
           { value: 'all', label: 'Todos', count: events.length }, { value: 'money', label: 'Entradas', count: count('money') },
           { value: 'refunds', label: 'Reembolsos', count: count('refunds') }, { value: 'unmatched', label: 'Sem conta', count: count('unmatched') },
-          { value: 'noplan', label: 'Sem plano', count: count('noplan') }, { value: 'legacy', label: 'Webhook antigo', count: count('legacy') },
+          { value: 'noplan', label: 'Sem plano', count: count('noplan') },
           { value: 'test', label: 'Testes', count: count('test') },
         ]} />
         <div className="flex flex-col gap-2 sm:flex-row">

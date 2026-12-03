@@ -43,7 +43,6 @@ const CONFIG: BillingConfig = {
   },
   trialDays: 3,
   graceDays: 3,
-  allowLegacyLastlink: true,
 };
 
 const RT: Record<string, Record<string, string>> = {
@@ -243,7 +242,6 @@ function computeOverview(): Overview {
   if (events.some((e) => e.result === 'unmatched_plan')) alerts.push({ level: 'warning', title: `${events.filter((e) => e.result === 'unmatched_plan').length} pagamento(s) sem plano identificado`, detail: 'Cadastre o ID do produto/oferta do gateway no plano correspondente.', link: 'plans' });
   const pd = users.filter((u) => u.status === 'past_due').length;
   if (pd) alerts.push({ level: 'warning', title: `${pd} assinatura(s) em atraso`, detail: 'Ainda com acesso no período de carência.', link: 'subscriptions?filter=past_due' });
-  if (events.some((e) => e.endpoint === 'legacy')) alerts.push({ level: 'critical', title: 'Webhook antigo da LastLink ainda em uso', detail: 'O endpoint antigo não tem token. Troque a URL no painel da LastLink pela nova (aba Gateways) e desligue o legado.', link: 'gateways' });
   (Object.keys(CONFIG.providers) as ProviderId[]).forEach((p) => { const c = CONFIG.providers[p]; if (c.enabled && !c.validated) alerts.push({ level: 'warning', title: `${c.label} habilitado sem validação`, detail: 'Envie um evento de teste e confira o mapeamento antes de usar em produção.', link: 'gateways' }); });
   const nodoc = users.filter((u) => !u.hasDoc).length;
   if (nodoc) alerts.push({ level: 'info', title: `${nodoc} conta(s) sem documento de perfil`, detail: 'Existem no login mas não no banco — normalmente cadastro interrompido.', link: 'users?filter=nodoc' });
@@ -399,7 +397,6 @@ export function createDemoApi(): AdminApi {
       { id: 'backend', label: 'Servidor (Cloud Functions) publicado', status: 'ok', detail: 'Demonstração — dados fictícios.' },
       { id: 'olimpo_key', label: 'Chave da API Olimpo Pay', status: 'ok', detail: 'A API da Olimpo respondeu com a chave configurada.' },
       { id: 'olimpo_flow', label: 'Venda pela Olimpo Pay de ponta a ponta', status: 'warn', detail: 'Nenhum pagamento confirmado ainda. Faça uma compra de teste.', link: 'payments' },
-      { id: 'legacy', label: 'Webhook antigo da LastLink desligado', status: 'fail', detail: 'Ainda aceita eventos sem token. Desligue depois de migrar a URL.', link: 'gateways' },
     ] }, 700),
     costs: () => wait((() => {
       const mk = (month: string, isCurrent: boolean, calls: number, users: number, revenue: number) => {

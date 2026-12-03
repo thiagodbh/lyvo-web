@@ -28,7 +28,6 @@ export interface BillingConfig {
   providers: Record<ProviderId, { enabled: boolean; validated: boolean; label: string; mode?: 'api' | 'link' }>;
   trialDays: number;
   graceDays: number;
-  allowLegacyLastlink: boolean;
 }
 
 export interface UserRow {

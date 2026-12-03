@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, FlaskConical, KeyRound, RefreshCw, Save, ShieldAlert, CheckCircle2, CircleDashed, PlugZap, Repeat } from 'lucide-react';
+import { ArrowDown, ArrowUp, FlaskConical, KeyRound, RefreshCw, Save, CheckCircle2, CircleDashed, PlugZap, Repeat } from 'lucide-react';
 import { useApi } from '../ctx';
 import type { BillingConfig, GatewayInfo, ProviderId } from '../types';
 import { brl, Button, Card, CopyButton, cx, dateBR, ErrorBox, Field, inputCls, Loading, Modal, PageHeader, Pill, rel, Toggle, useAsync, useToast } from '../ui';
@@ -137,16 +137,6 @@ export default function GatewaysPage() {
           );
         })}
       </div>
-
-      <Card className="mt-4" title={<span className="flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-amber-600" />Webhook antigo da LastLink</span>}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-2xl text-sm text-slate-600">
-            O endpoint <code className="rounded bg-slate-100 px-1 text-xs">lastlinkWebhook</code> não tem token: qualquer pessoa que souber a URL consegue liberar acesso.
-            Ele fica ligado só para não quebrar as vendas durante a troca. Depois de colar a URL nova na LastLink e ver um evento chegar, desligue.
-          </p>
-          <Toggle checked={cfg.allowLegacyLastlink} onChange={(v) => setCfg({ ...cfg, allowLegacyLastlink: v })} label={cfg.allowLegacyLastlink ? 'Aceitando' : 'Desligado'} />
-        </div>
-      </Card>
 
       <Modal open={ask} onClose={() => setAsk(false)} title="Salvar gateways"
         footer={<><Button variant="ghost" onClick={() => setAsk(false)}>Cancelar</Button>
