@@ -1,0 +1,54 @@
+{
+  "voice": "Aoede",
+  "model": "gemini-2.5-pro-preview-tts",
+  "files": {
+    "0": {
+      "file": "passo-1-8230387562.m4a",
+      "hash": "8230387562"
+    },
+    "1": {
+      "file": "passo-2-4547e75260.m4a",
+      "hash": "4547e75260"
+    },
+    "2": {
+      "file": "passo-3-abe75c8b90.m4a",
+      "hash": "abe75c8b90"
+    },
+    "3": {
+      "file": "passo-4-ff08a22a4f.m4a",
+      "hash": "ff08a22a4f"
+    },
+    "4": {
+      "file": "passo-5-631f15c77c.m4a",
+      "hash": "631f15c77c"
+    },
+    "5": {
+      "file": "passo-6-4f876284e1.m4a",
+      "hash": "4f876284e1"
+    },
+    "6": {
+      "file": "passo-7-3e55fb3572.m4a",
+      "hash": "3e55fb3572"
+    },
+    "7": {
+      "file": "passo-8-5a008ba097.m4a",
+      "hash": "5a008ba097"
+    },
+    "8": {
+      "file": "passo-9-fc9432f81b.m4a",
+      "hash": "fc9432f81b"
+    },
+    "9": {
+      "file": "passo-10-72d0dad56d.m4a",
+      "hash": "72d0dad56d"
+    },
+    "10": {
+      "file": "passo-11-c67854140b.m4a",
+      "hash": "c67854140b"
+    },
+    "11": {
+      "file": "passo-12-8b55707bd3.m4a",
+      "hash": "8b55707bd3"
+    }
+  }
+}
