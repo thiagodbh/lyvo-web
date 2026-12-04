@@ -238,6 +238,13 @@ const DynamicManualEntryModal: React.FC<{
 
 
 const ChatInterface: React.FC = () => {
+  const chatInputRef = useRef<HTMLInputElement>(null);
+  // fim do tour: cursor no campo para o primeiro lançamento
+  useEffect(() => {
+    const f = () => chatInputRef.current?.focus();
+    window.addEventListener('lyvo:focus-chat', f);
+    return () => window.removeEventListener('lyvo:focus-chat', f);
+  }, []);
   const [messages, setMessages] = useState<Message[]>([{ id: '1', role: 'assistant', content: greeting() }]);
 
   // o nome fica no perfil do usuário (não no login): busca e personaliza a saudação
@@ -421,7 +428,7 @@ const ChatInterface: React.FC = () => {
                 </div>
             </div>
         </div>
-        <div className="grid grid-cols-3 gap-3">
+        <div data-tour="chat-manual" className="grid grid-cols-3 gap-3">
             <button onClick={() => handleManualEntry('EXPENSE')} className="py-3 bg-red-50 text-red-600 rounded-2xl border border-red-100 font-black text-[9px] uppercase flex flex-col items-center active:scale-95 transition-all"><TrendingDown className="w-5 h-5 mb-1" /> Despesa</button>
             <button onClick={() => handleManualEntry('INCOME')} className="py-3 bg-green-50 text-green-600 rounded-2xl border border-green-100 font-black text-[9px] uppercase flex flex-col items-center active:scale-95 transition-all"><TrendingUp className="w-5 h-5 mb-1" /> Receita</button>
             <button onClick={() => handleManualEntry('EVENT')} className="py-3 bg-blue-50 text-blue-600 rounded-2xl border border-blue-100 font-black text-[9px] uppercase flex flex-col items-center active:scale-95 transition-all"><Calendar className="w-5 h-5 mb-1" /> Evento</button>
@@ -452,9 +459,10 @@ const ChatInterface: React.FC = () => {
       </div>
 
       {/* Input Section */}
-      <div className="bg-white p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] flex items-center space-x-2 sticky bottom-0 z-20 shrink-0 pb-[env(safe-area-inset-bottom)]">
+      <div data-tour="chat-input" className="bg-white p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] flex items-center space-x-2 sticky bottom-0 z-20 shrink-0 pb-[env(safe-area-inset-bottom)]">
         <div className="flex-1 bg-gray-100 rounded-full flex items-center px-4 py-1 border border-gray-100">
              <input 
+              ref={chatInputRef}
               type="text" 
               value={inputText} 
               onChange={(e) => setInputText(e.target.value)} 
@@ -462,7 +470,7 @@ const ChatInterface: React.FC = () => {
               placeholder="Digite ou use áudio/câmera..."
               className="flex-1 bg-transparent px-2 py-3 outline-none text-gray-900 text-base font-medium" 
             />
-            <div className="flex items-center space-x-1 text-gray-400">
+            <div data-tour="chat-media" className="flex items-center space-x-1 text-gray-400">
                 <button 
                   onClick={() => cameraInputRef.current?.click()} 
                   className="p-2 hover:text-[#3A86FF] transition-colors"

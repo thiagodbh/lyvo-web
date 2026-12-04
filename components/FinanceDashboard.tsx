@@ -266,7 +266,7 @@ const FinanceDashboard: React.FC = () => {
             </div>
 
             <div className="p-4 space-y-6 max-w-7xl mx-auto w-full">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div data-tour="fin-summary" className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-lyvo-secondary flex justify-between items-center">
                         <div>
                             <p className="text-xs text-gray-500 font-medium uppercase">Receitas (mês)</p>
@@ -286,9 +286,9 @@ const FinanceDashboard: React.FC = () => {
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <div className="lg:col-span-8 space-y-6">
-                        <GoalsCard />
+                        <div data-tour="fin-goals"><GoalsCard /></div>
 
-                        <div className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-bills" className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex items-center justify-between mb-4">
                                 <div className="flex items-center space-x-2">
                                     <CreditCardIcon className="w-5 h-5 text-lyvo-primary" />
@@ -348,7 +348,7 @@ const FinanceDashboard: React.FC = () => {
 
                         <SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} />
 
-                        <div className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-cards" className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex justify-between items-center mb-4">
                                 <h2 className="text-lg font-bold text-lyvo-text flex items-center gap-2">
                                     <CreditCardIcon className="w-5 h-5 text-lyvo-primary" />

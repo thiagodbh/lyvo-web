@@ -747,7 +747,7 @@ const AgendaView: React.FC = () => {
                                       </div>
                             
                                 {/* Google Agenda: sempre visível, mostra se está conectado */}
-                                      <button onClick={openSync} title={isConnected ? 'Google Agenda conectado' : 'Conectar Google Agenda'}
+                                      <button data-tour="agenda-google" onClick={openSync} title={isConnected ? 'Google Agenda conectado' : 'Conectar Google Agenda'}
                                                       aria-label={isConnected ? 'Google Agenda conectado' : 'Conectar Google Agenda'}
                                                       className={`relative flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1.5 text-sm font-semibold transition-colors md:px-3 ${isConnected ? 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' : 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'}`}>
                                                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white"><GoogleG className="h-3.5 w-3.5" /></span>

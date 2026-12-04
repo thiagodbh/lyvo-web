@@ -8,7 +8,8 @@ import { db } from './services/firebase';
 import { store } from './services/firestoreStore';
 import React, { useState, useEffect } from 'react';
 import { authService } from './services/authService';
-import { Settings, LogOut, X, Copy, Check } from 'lucide-react';
+import { Settings, LogOut, X, Copy, Check, Compass } from 'lucide-react';
+import AppTour, { tourSeenLocally } from './components/AppTour';
 import ChatInterface from './components/ChatInterface';
 import FinanceDashboard from './components/FinanceDashboard';
 import AgendaView from './components/AgendaView';
@@ -129,7 +130,7 @@ const PlanCard = ({ onSubscribe }: { onSubscribe: () => void }) => {
   );
 };
 
-const ProfileScreen = ({ onLogout, onSubscribe }: { onLogout: () => void; onSubscribe: () => void }) => {
+const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void; onSubscribe: () => void; onTour: () => void }) => {
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [referralCount, setReferralCount] = useState<number>(0);
@@ -263,6 +264,10 @@ const ProfileScreen = ({ onLogout, onSubscribe }: { onLogout: () => void; onSubs
           <span>Configurações</span>
         </button>
         {showSettings && <ProfileSettings onClose={() => setShowSettings(false)} onSaved={(p) => setProfileName(p.name.trim())} />}
+        <button onClick={onTour} className="w-full flex items-center justify-center space-x-2 bg-white p-4 rounded-xl shadow-sm text-gray-700 font-medium border border-gray-100 hover:bg-gray-50 transition">
+          <Compass className="w-5 h-5" />
+          <span>Ver o tour do app</span>
+        </button>
         <button
           onClick={onLogout}
           className="w-full bg-red-50 text-red-500 p-4 rounded-xl font-bold hover:bg-red-100 transition flex items-center justify-center space-x-2"
@@ -367,6 +372,7 @@ function App() {
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [currentTab, setCurrentTab] = useState<AppTab>(AppTab.CHAT);
   const [subscribe, setSubscribe] = useState<{ open: boolean; preselect: string | null }>({ open: false, preselect: null });
+  const [showTour, setShowTour] = useState(false);
   // voltou da Olimpo durante o teste: confere o pagamento e recarrega já como assinante
   usePendingCheckoutWatcher(isAuthenticated === true && isAuthorized === true, () => window.location.reload());
 
@@ -389,6 +395,10 @@ function App() {
         try {
           const allowed = await checkUserAccess(u.uid);
           setIsAuthorized(allowed);
+          // primeira vez no app: tour guiado (uma vez por conta; o aparelho também lembra)
+          if (allowed && !tourSeenLocally()) {
+            getDoc(doc(db, "users", u.uid)).then((s) => { if (!(s.data() as any)?.tourDoneAt) setShowTour(true); }).catch(() => undefined);
+          }
           // veio da landing (botão de plano) ou de link ?assinar=1: abre o pagamento se ainda não for assinante
           const intent = takePlanIntent();
           if (allowed && intent) {
@@ -473,7 +483,7 @@ function App() {
       case AppTab.CHAT: return <ChatInterface />;
       case AppTab.FINANCE: return <FinanceDashboard />;
       case AppTab.AGENDA: return <AgendaView />;
-      case AppTab.PROFILE: return <ProfileScreen onLogout={handleLogout} onSubscribe={() => setSubscribe({ open: true, preselect: null })} />;
+      case AppTab.PROFILE: return <ProfileScreen onLogout={handleLogout} onSubscribe={() => setSubscribe({ open: true, preselect: null })} onTour={() => setShowTour(true)} />;
       default: return <ChatInterface />;
     }
   };
@@ -498,6 +508,13 @@ function App() {
       <main className="flex-1 min-h-0 overflow-hidden relative flex flex-col bg-gray-50 md:bg-white/50 pb-16">
         {renderContent()}
       </main>
+      {showTour && !subscribe.open && (
+        <AppTour onTab={setCurrentTab} onClose={(finished) => {
+          setShowTour(false);
+          setCurrentTab(AppTab.CHAT);
+          if (finished) setTimeout(() => window.dispatchEvent(new Event('lyvo:focus-chat')), 300);
+        }} />
+      )}
       {subscribe.open && <SubscribeModal preselect={subscribe.preselect} onClose={() => setSubscribe({ open: false, preselect: null })} />}
       <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-gray-100 flex items-center justify-around z-50 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <NavButton tab={AppTab.CHAT} icon={(a) => <ChatNavIcon active={a} />} label="Chat" />
