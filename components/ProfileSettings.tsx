@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { X, Check, KeyRound } from 'lucide-react';
+import { X, Check, KeyRound, Trash2 } from 'lucide-react';
+import ResetData from './ResetData';
 import { auth, db } from '../services/firebase';
 import { useHideValues } from '../services/privacy';
 
@@ -30,6 +31,7 @@ export default function ProfileSettings({ onClose, onSaved }: { onClose: () => v
   const email = auth.currentUser?.email || '';
   const [p, setP] = useState<Profile>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const [showReset, setShowReset] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [resetSent, setResetSent] = useState(false);
@@ -135,9 +137,19 @@ export default function ProfileSettings({ onClose, onSaved }: { onClose: () => v
                 {resetSent ? `Enviamos um link para ${email}` : 'Trocar minha senha'}
               </button>
             </section>
+
+            <section className="space-y-2">
+              <h4 className="text-sm font-bold text-gray-800">Dados</h4>
+              <button onClick={() => setShowReset(true)}
+                className="flex w-full items-center gap-2 rounded-xl border border-red-200 p-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50">
+                <Trash2 className="h-4 w-4" />
+                <span>Zerar dados<br /><span className="text-xs font-normal text-red-500/80">Apagar tudo ou só um período</span></span>
+              </button>
+            </section>
           </div>
         )}
 
+        {showReset && <ResetData onClose={() => setShowReset(false)} />}
         <div className="space-y-2 border-t border-gray-100 px-6 py-4" style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}>
           {msg && <p className={`flex items-center gap-1.5 text-sm ${msg.ok ? 'text-emerald-600' : 'text-red-500'}`}>{msg.ok && <Check className="h-4 w-4" />}{msg.text}</p>}
           <button onClick={save} disabled={saving || loading}

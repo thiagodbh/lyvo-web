@@ -341,6 +341,17 @@ class FirestoreStore {
     await deleteDoc(doc(db, "goals", id));
   }
 
+  /** Executa um plano de "zerar dados" (services/resetData). Lotes de 400 operações. */
+  async applyResetPlan(plan: { delete: { col: string; id: string }[]; update: { col: string; id: string; data: Record<string, any> }[] }) {
+    if (!this.uid) return;
+    const ops = [...plan.update.map((u) => ({ kind: 'u' as const, ...u })), ...plan.delete.map((d) => ({ kind: 'd' as const, ...d, data: {} }))];
+    for (let i = 0; i < ops.length; i += 400) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + 400).forEach((o) => (o.kind === 'd' ? batch.delete(doc(db, o.col, o.id)) : batch.update(doc(db, o.col, o.id), o.data)));
+      await batch.commit();
+    }
+  }
+
   /** Grava os lançamentos de uma importação de fatura/extrato de uma vez (lotes de 400). Devolve os ids, para desfazer. */
   async importTransactions(items: Record<string, any>[]): Promise<string[]> {
     if (!this.uid || !items.length) return [];
