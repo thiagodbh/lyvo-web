@@ -339,20 +339,20 @@ function SceneFinal() {
 }
 
 // ─── roteiro ─────────────────────────────────────────────────────────────────
-type Step = { chapter: string; title: string; text: string; say?: string; Scene: React.FC };
+type Step = { chapter: string; title: string; text: string; Scene: React.FC };
 export const TOUR_STEPS: Step[] = [
   { chapter: 'Boas-vindas', title: 'Seu assessor, por dentro', text: 'Em 1 minuto você vê o que o Lyvo faz por você: chat, finanças e agenda, tudo num lugar só.', Scene: SceneWelcome },
-  { chapter: 'Chat', title: 'Tudo começa pelo chat', text: 'Lance qualquer coisa do seu jeito: despesa ou receita, no Pix ou no cartão, e até compromissos na agenda. Por texto, áudio ou foto do comprovante.', say: 'Tudo começa pelo chat. Escreva do seu jeito: uma despesa no Pix, uma compra parcelada no cartão, o salário que entrou, ou um compromisso. Também dá para mandar áudio ou a foto do comprovante. O Lyvo entende e lança sozinho.', Scene: SceneChat },
+  { chapter: 'Chat', title: 'Tudo começa pelo chat', text: 'Lance qualquer coisa do seu jeito: despesa ou receita, no Pix ou no cartão, e até compromissos na agenda. Por texto, áudio ou foto do comprovante.', Scene: SceneChat },
   { chapter: 'Finanças', title: 'O mês num olhar', text: 'Quanto entrou, quanto saiu e o saldo. O olhinho esconde os valores quando tiver gente por perto.', Scene: SceneSummary },
   { chapter: 'Finanças', title: 'Contas fixas', text: 'Cadastre aluguel, luz e internet uma vez. Todo mês, um toque marca como paga, e você vê o que ainda falta.', Scene: SceneBills },
   { chapter: 'Finanças', title: 'Assinaturas', text: 'No cartão, a cobrança entra uma vez só, na data e na fatura certa. No Pix, vira conta do mês.', Scene: SceneSubs },
-  { chapter: 'Finanças', title: 'Cartões e o melhor dia', text: 'O Lyvo sabe o melhor dia de compra de cada cartão: comprando a partir dele, a compra cai na fatura seguinte e você ganha quase 40 dias para pagar. E dá para importar a fatura em PDF.', say: 'Cada cartão tem o seu melhor dia de compra. Comprando antes dele, a compra entra na fatura deste mês. A partir dele, vai para a fatura seguinte, e você ganha quase quarenta dias para pagar. O Lyvo faz essa conta para você. E, se quiser, importe o PDF da fatura e tudo entra de uma vez.', Scene: SceneCards },
+  { chapter: 'Finanças', title: 'Cartões e o melhor dia', text: 'O Lyvo sabe o melhor dia de compra de cada cartão: comprando a partir dele, a compra cai na fatura seguinte e você ganha quase 40 dias para pagar. E dá para importar a fatura em PDF.', Scene: SceneCards },
   { chapter: 'Finanças', title: 'Tudo o que aconteceu', text: 'Cada lançamento do mês com valor, forma de pagamento e categoria. Toque para editar ou apagar.', Scene: SceneTransactions },
-  { chapter: 'Finanças', title: 'Previsibilidade', text: 'Cadastre uma vez o que se repete, como o salário. O Lyvo junta com contas, faturas e assinaturas e mostra hoje como o mês vai fechar.', say: 'Agora, a previsibilidade. Cadastre uma vez o que se repete, como o seu salário, todo dia cinco. O Lyvo junta com o aluguel, as contas, a fatura do cartão e as assinaturas, e mostra hoje quanto vai sobrar no fim do mês.', Scene: SceneForecast },
+  { chapter: 'Finanças', title: 'Previsibilidade', text: 'Cadastre uma vez o que se repete, como o salário. O Lyvo junta com contas, faturas e assinaturas e mostra hoje como o mês vai fechar.', Scene: SceneForecast },
   { chapter: 'Finanças', title: 'Limites por categoria', text: 'Defina quanto quer gastar em cada categoria. Quando estiver chegando perto, o Lyvo avisa.', Scene: SceneLimits },
   { chapter: 'Finanças', title: 'Metas', text: 'Separe dinheiro para seus planos. O Lyvo calcula quanto guardar por mês, e você guarda até pelo chat.', Scene: SceneGoals },
   { chapter: 'Agenda', title: 'Agenda junto', text: 'Compromissos e vencimentos no mesmo lugar, sincronizados com o seu Google Agenda.', Scene: SceneAgenda },
-  { chapter: 'Pronto', title: 'Agora é com você', text: 'Faça seu primeiro lançamento: escreva um gasto de hoje no chat. Leva 5 segundos. Dá para rever este tour em Perfil.', say: 'Agora é com você. Escreva um gasto de hoje no chat. Leva cinco segundos.', Scene: SceneFinal },
+  { chapter: 'Pronto', title: 'Agora é com você', text: 'Faça seu primeiro lançamento: escreva um gasto de hoje no chat. Leva 5 segundos. Dá para rever este tour em Perfil.', Scene: SceneFinal },
 ];
 
 const TOUR_KEY = 'lyvo_tour_done';
@@ -363,23 +363,11 @@ async function markDone() {
   if (uid) await setDoc(doc(db, 'users', uid), { tourDoneAt: serverTimestamp() }, { merge: true }).catch(() => undefined);
 }
 
-// ─── narração (voz do próprio aparelho, em português) ────────────────────────
-const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
-function pickVoice() {
-  const vs = window.speechSynthesis?.getVoices?.() || [];
-  const pt = vs.filter((v) => /^pt(-|_)BR/i.test(v.lang));
-  return pt.find((v) => /natural|neural|premium|enhanced|luciana|francisca|google/i.test(v.name)) || pt[0] || vs.find((v) => /^pt/i.test(v.lang)) || null;
-}
-function speak(text: string) {
-  if (!canSpeak()) return;
-  const s = window.speechSynthesis;
-  s.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice();
-  if (v) u.voice = v;
-  u.lang = 'pt-BR'; u.rate = 1.04; u.pitch = 1;
-  s.speak(u);
-}
+// ─── narração: áudios pré-gerados com voz natural (scripts/tour-voice.mjs) ───
+type Manifest = { files: Record<string, { file: string }> };
+let manifestP: Promise<Manifest | null> | null = null;
+const loadManifest = () => (manifestP ??= fetch('/tour-audio/manifest.json', { cache: 'no-cache' })
+  .then((r) => (r.ok ? r.json() : null)).then((m) => (m && Object.keys(m.files || {}).length ? m : null)).catch(() => null));
 
 // ─── tour ────────────────────────────────────────────────────────────────────
 export default function AppTour({ onClose }: { onTab?: (t: any) => void; onClose: (finished: boolean) => void }) {
@@ -388,16 +376,28 @@ export default function AppTour({ onClose }: { onTab?: (t: any) => void; onClose
   const step = TOUR_STEPS[i];
   const last = i === TOUR_STEPS.length - 1;
   const Scene = step.Scene;
-  const startedRef = useRef(false);
+  const [manifest, setManifest] = useState<Manifest | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const canSpeak = () => !!manifest;
 
-  useEffect(() => { if (canSpeak()) window.speechSynthesis.getVoices(); }, []);
-  useEffect(() => { if (voice && startedRef.current) speak(step.say || `${step.title}. ${step.text}`); }, [i, voice]);
-  useEffect(() => () => { if (canSpeak()) window.speechSynthesis.cancel(); }, []);
+  useEffect(() => { loadManifest().then(setManifest); return () => { audioRef.current?.pause(); }; }, []);
+  // Toca o áudio do passo. Chamado dentro do clique, para o iPhone liberar o som.
+  const play = (idx: number, on = voice) => {
+    const a = (audioRef.current ??= new Audio());
+    a.pause();
+    const f = manifest?.files?.[idx]?.file;
+    if (!on || !f) return;
+    a.src = `/tour-audio/${f}`;
+    a.currentTime = 0;
+    a.play().catch(() => undefined);
+  };
+  const go = (idx: number) => { setI(idx); play(idx); };
 
-  const finish = (done: boolean) => { if (canSpeak()) window.speechSynthesis.cancel(); markDone(); onClose(done); };
-  const next = () => { startedRef.current = true; if (last) finish(true); else setI(i + 1); };
-  const back = () => { if (i > 0) setI(i - 1); };
-  const start = (withVoice: boolean) => { startedRef.current = true; setVoice(withVoice); setI(1); };
+  const finish = (done: boolean) => { audioRef.current?.pause(); markDone(); onClose(done); };
+  const next = () => { if (last) finish(true); else go(i + 1); };
+  const back = () => { if (i > 0) go(i - 1); };
+  const start = (withVoice: boolean) => { setVoice(withVoice); setI(1); play(1, withVoice); };
+  const toggleVoice = () => { const on = !voice; setVoice(on); play(i, on); };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') finish(false); if (e.key === 'ArrowRight' && i > 0) next(); if (e.key === 'ArrowLeft') back(); };
@@ -425,7 +425,7 @@ export default function AppTour({ onClose }: { onTab?: (t: any) => void; onClose
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 {i > 0 && canSpeak() && (
-                  <button onClick={() => { if (voice) window.speechSynthesis.cancel(); setVoice(!voice); startedRef.current = true; }} aria-label={voice ? 'Desligar narração' : 'Ligar narração'}
+                  <button onClick={toggleVoice} aria-label={voice ? 'Desligar narração' : 'Ligar narração'}
                     className={`rounded-full p-1.5 ${voice ? 'bg-teal-50 text-lyvo-primary' : 'text-gray-400 hover:bg-gray-100'}`}>{voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
                 )}
                 <button onClick={() => finish(false)} aria-label="Fechar tour" className="rounded-full p-1.5 text-gray-400 hover:bg-gray-100"><X className="h-4 w-4" /></button>
