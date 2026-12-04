@@ -18,7 +18,8 @@ import {
     CalendarDays,
     BarChart2,
     Eye,
-    EyeOff
+    EyeOff,
+    Upload
 } from 'lucide-react';
 import { 
     BarChart, 
@@ -40,6 +41,7 @@ import { useHideValues, brl } from '../services/privacy';
 import { SpendingBreakdown, IncomeExpenseChart } from './FinanceCharts';
 import SubscriptionsPanel from './SubscriptionsPanel';
 import AnnualReport from './AnnualReport';
+import StatementImport from './StatementImport';
 import { chargesIn, upcomingCardCharges } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
@@ -58,6 +60,7 @@ const FinanceDashboard: React.FC = () => {
     const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const [showAnnual, setShowAnnual] = useState(false);
+    const [showImport, setShowImport] = useState(false);
 
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [fixedBills, setFixedBills] = useState<FixedBill[]>([]);
@@ -348,9 +351,14 @@ const FinanceDashboard: React.FC = () => {
                                     <CreditCardIcon className="w-5 h-5 text-lyvo-primary" />
                                     Meus Cartões
                                 </h2>
-                                <button onClick={() => { setEditingCard(null); setShowAddCardModal(true); }} className="text-lyvo-primary text-sm font-bold flex items-center bg-teal-50 px-3 py-1.5 rounded-xl transition-colors">
-                                    <Plus className="w-4 h-4 mr-1" /> Novo
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <button onClick={() => setShowImport(true)} className="text-white text-sm font-bold flex items-center bg-lyvo-primary hover:bg-lyvo-dark px-3 py-1.5 rounded-xl transition-colors">
+                                        <Upload className="w-4 h-4 mr-1" /> Importar fatura
+                                    </button>
+                                    <button onClick={() => { setEditingCard(null); setShowAddCardModal(true); }} className="text-lyvo-primary text-sm font-bold flex items-center bg-teal-50 px-3 py-1.5 rounded-xl transition-colors">
+                                        <Plus className="w-4 h-4 mr-1" /> Novo
+                                    </button>
+                                </div>
                             </div>
                             
                             <div className="flex space-x-4 overflow-x-auto no-scrollbar pb-2">
@@ -651,6 +659,7 @@ const FinanceDashboard: React.FC = () => {
                 </div>
             </div>
 
+            {showImport && <StatementImport onClose={() => { setShowImport(false); triggerUpdate(); }} />}
             {showAnnual && <AnnualReport onClose={() => setShowAnnual(false)} initialYear={selectedYear} />}
 
             {selectedCardForDetails && (

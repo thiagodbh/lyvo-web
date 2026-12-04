@@ -11,6 +11,7 @@ import {
   updateDoc,
   getDocs,
   setDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { dueCardCharges, isSubscription, activeIn, chargeId } from "./subscriptions";
 
@@ -303,6 +304,31 @@ class FirestoreStore {
     }
 
     return { ...(t as any), id: ref.id } as Transaction;
+  }
+
+  /** Grava os lançamentos de uma importação de fatura/extrato de uma vez (lotes de 400). Devolve os ids, para desfazer. */
+  async importTransactions(items: Record<string, any>[]): Promise<string[]> {
+    if (!this.uid || !items.length) return [];
+    const ids: string[] = [];
+    for (let i = 0; i < items.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const t of items.slice(i, i + 400)) {
+        const ref = doc(this.col("transactions"));
+        batch.set(ref, { ...t, uid: this.uid, createdAt: Timestamp.now() });
+        ids.push(ref.id);
+      }
+      await batch.commit();
+    }
+    return ids;
+  }
+
+  /** Desfaz uma importação recém-feita. */
+  async undoImport(ids: string[]) {
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = writeBatch(db);
+      ids.slice(i, i + 400).forEach((id) => batch.delete(doc(db, "transactions", id)));
+      await batch.commit();
+    }
   }
 
   async deleteTransaction(id: string) {

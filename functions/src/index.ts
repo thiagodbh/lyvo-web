@@ -583,3 +583,4 @@ export const olimpoSyncScheduled = onSchedule({ schedule: "every 15 minutes", se
 });
 
 export { aiAssistant } from "./ai";
+export { aiImportStatement } from "./aiImport";

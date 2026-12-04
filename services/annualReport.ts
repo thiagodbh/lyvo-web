@@ -48,7 +48,8 @@ export const PGBL_RATE = 0.12;
 const pad = (n: number) => String(n).padStart(2, '0');
 export const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 export const norm = (s: any) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const val = (t: Transaction) => { const n = Number(t.value); return isFinite(n) ? Math.abs(n) : 0; };
+// estorno no cartão é despesa negativa: reduz o gasto da categoria
+const val = (t: Transaction) => { const n = Number(t.value); return isFinite(n) ? (t.type === 'INCOME' ? Math.abs(n) : n) : 0; };
 const ymOf = (date: string) => String(date || '').slice(0, 7);
 
 export const isInvoicePayment = (t: Transaction) => /\(Ref: PGTO_/.test(t.description || '');
