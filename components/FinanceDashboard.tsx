@@ -346,7 +346,7 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                        <SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} />
+                        <div data-tour="fin-subs"><SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} /></div>
 
                         <div data-tour="fin-cards" className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex justify-between items-center mb-4">
@@ -425,7 +425,7 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                         <div className="bg-white p-5 rounded-3xl shadow-sm mb-8">
+                         <div data-tour="fin-transactions" className="bg-white p-5 rounded-3xl shadow-sm mb-8">
                             <h2 className="text-lg font-bold text-lyvo-text">Transações Gerais</h2>
                             <div className="space-y-4 mt-4">
                                 {transactionsToShow.map(t => (
@@ -476,7 +476,7 @@ const FinanceDashboard: React.FC = () => {
                     </div>
 
                     <div className="lg:col-span-4 space-y-6">
-                        <div className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-forecast" className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex items-center justify-between mb-4">
                                 <h2 className="text-lg font-bold text-lyvo-text flex items-center gap-2">
                                     <TrendingUp className="w-5 h-5 text-lyvo-primary" />
@@ -549,7 +549,7 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-limits" className="bg-white p-5 rounded-3xl shadow-sm">
                             {(() => {
                                 // ordem: estouradas primeiro, depois as mais perto do limite; sem limite no fim
                                 const rows = limits.map((l) => {
