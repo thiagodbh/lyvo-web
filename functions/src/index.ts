@@ -1,6 +1,5 @@
 import * as admin from "firebase-admin";
 import * as crypto from "crypto";
-import { defineSecret } from "firebase-functions/params";
 import { onCall, HttpsError, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
@@ -16,8 +15,7 @@ import {
 } from "./billing/olimpo";
 export { adminApi } from "./admin";
 
-const GOOGLE_CLIENT_ID = defineSecret("GOOGLE_CLIENT_ID");
-const GOOGLE_CLIENT_SECRET = defineSecret("GOOGLE_CLIENT_SECRET");
+import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from "./googleCal";
 
 const safeEqual = (a: string, b: string) => {
   const A = Buffer.from(a); const B = Buffer.from(b);
@@ -584,3 +582,6 @@ export const olimpoSyncScheduled = onSchedule({ schedule: "every 15 minutes", se
 
 export { aiAssistant } from "./ai";
 export { aiImportStatement } from "./aiImport";
+export { whatsappWebhook } from "./whatsapp/webhook";
+export { whatsappProcess } from "./whatsapp/processor";
+export { waLinkStart, waUnlink } from "./whatsapp/link";

@@ -5,6 +5,7 @@ import { processUserCommand, pickCategory, INCOME_CATEGORIES } from '../services
 import { store } from '../services/firestoreStore';
 import { answerQuery } from '../services/assistantQuery';
 import { findGoal, progress as goalProgress } from '../services/goals';
+import WhatsAppConnect from './WhatsAppConnect';
 import { auth, db } from '../services/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 
@@ -426,6 +427,8 @@ const ChatInterface: React.FC = () => {
             <button onClick={() => handleManualEntry('EVENT')} className="py-3 bg-blue-50 text-blue-600 rounded-2xl border border-blue-100 font-black text-[9px] uppercase flex flex-col items-center active:scale-95 transition-all"><Calendar className="w-5 h-5 mb-1" /> Evento</button>
         </div>
       </div>
+
+      <WhatsAppConnect banner />
 
       {/* Chat History */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">

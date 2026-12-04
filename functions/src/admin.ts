@@ -638,6 +638,12 @@ async function health(): Promise<{ at: number; checks: Check[] }> {
   const stAt = ms(st?.at);
   add({ id: "olimpo_sync", label: "Conferência automática Olimpo (15 min)", status: stAt && now - stAt < 40 * 60e3 ? "ok" : "warn",
     detail: stAt ? `Última execução ${brDate(stAt)} · ${st?.synced ?? 0} conferida(s), ${st?.errors ?? 0} erro(s).` : "Ainda não rodou. Roda a cada 15 minutos depois do deploy." });
+  const wa = (await db().doc("systemStatus/whatsapp").get()).data();
+  const waAt = ms(wa?.lastWebhookAt);
+  const waLinks = (await db().collection("waLinks").count().get()).data().count;
+  const waErr = (await db().collection("waErrors").where("at", ">", admin.firestore.Timestamp.fromMillis(now - 7 * DAY)).count().get()).data().count;
+  add({ id: "whatsapp", label: "WhatsApp do Lyvo (lançar pelo WhatsApp)", status: !waAt ? "warn" : waErr > 20 ? "fail" : waErr ? "warn" : "ok", link: "health",
+    detail: waAt ? `Última mensagem recebida ${brDate(waAt)} · ${waLinks} conta(s) conectada(s) · ${waErr} erro(s) em 7 dias.` : "Ainda não recebeu mensagens. Conclua a configuração na Meta e mande \"oi\" para o número." });
   const gs = (await db().doc("systemStatus/googleSync").get()).data();
   const gsAt = ms(gs?.lastRunAt);
   add({ id: "google_sync", label: "Google Agenda em segundo plano (30 min)", status: gsAt && now - gsAt < 70 * 60e3 ? (gs?.failed ? "warn" : "ok") : "warn",
