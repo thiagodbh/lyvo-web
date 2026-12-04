@@ -4,6 +4,7 @@ import { Send, Mic, Camera, TrendingDown, TrendingUp, Calendar, Loader2, X, Chec
 import { processUserCommand, pickCategory, INCOME_CATEGORIES } from '../services/geminiService';
 import { store } from '../services/firestoreStore';
 import { answerQuery } from '../services/assistantQuery';
+import { findGoal, progress as goalProgress } from '../services/goals';
 import { auth, db } from '../services/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 
@@ -334,11 +335,28 @@ const ChatInterface: React.FC = () => {
             if (/at[ée]\s+(hoje|agora)|\bdesde\b|[úu]ltim[oa]s?\s+\d*\s*(dias|semanas|meses)/i.test(text) && !qd.endDate) { const t = new Date(); qd.endDate = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
             answer = answerQuery(qd, {
               transactions: store.transactions, creditCards: store.creditCards, fixedBills: store.fixedBills,
-              forecasts: store.forecasts, budgetLimits: store.budgetLimits, events: store.events,
+              forecasts: store.forecasts, budgetLimits: store.budgetLimits, events: store.events, goals: store.goals,
             });
           } catch (qe) {
             console.error('Query Error:', qe);
             answer = 'Não consegui montar essa resposta agora. Tente perguntar de outro jeito, por exemplo: "quanto gastei com mercado este mês?"';
+          }
+          setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: answer }]);
+      } else if (res.data?.action === 'GOAL') {
+          // guardar/retirar de uma meta: aplica direto (dá para desfazer retirando/guardando de novo)
+          const gd = res.data.goalDetails || {};
+          const amount = Math.abs(Number(gd.amount) || 0);
+          const goal = findGoal(store.goals, gd.goalName || '');
+          let answer: string;
+          if (!store.goals.length) answer = 'Você ainda não tem metas. Crie a primeira em Finanças → Metas e depois é só me dizer "guardei 200 na viagem".';
+          else if (!goal) answer = `Em qual meta? Suas metas: ${store.goals.map((g) => `${g.emoji} ${g.name}`).join(', ')}.`;
+          else if (!amount) answer = `Quanto você quer ${gd.operation === 'WITHDRAW' ? 'retirar de' : 'guardar em'} ${goal.name}?`;
+          else {
+            const next = await store.moveGoal(goal.id, gd.operation === 'WITHDRAW' ? -amount : amount);
+            const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            answer = next
+              ? `${gd.operation === 'WITHDRAW' ? '↩️ Retirado' : '✅ Guardado'}! ${goal.emoji} ${goal.name}: ${fmt(next.saved)} de ${fmt(next.target)} (${Math.floor(goalProgress(next) * 100)}%).${next.completedAt && !goal.completedAt ? ' 🎉 Meta batida!' : ''}`
+              : 'Não consegui atualizar a meta agora. Tente de novo.';
           }
           setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: answer }]);
       } else if (res.data && res.data.action !== 'UNKNOWN') {

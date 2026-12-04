@@ -6,7 +6,7 @@ export const actionSchema = {
   properties: {
     action: {
       type: Type.STRING,
-      enum: ["ADD_TRANSACTION", "ADD_CREDIT_TRANSACTION", "ADD_EVENT", "QUERY", "UNKNOWN"],
+      enum: ["ADD_TRANSACTION", "ADD_CREDIT_TRANSACTION", "ADD_EVENT", "GOAL", "QUERY", "UNKNOWN"],
     },
     transactionDetails: {
       type: Type.OBJECT,
@@ -29,11 +29,20 @@ export const actionSchema = {
         description: { type: Type.STRING },
       },
     },
+    goalDetails: {
+      type: Type.OBJECT,
+      description: "Preencha SOMENTE quando action=GOAL",
+      properties: {
+        goalName: { type: Type.STRING, description: "Nome da meta como o usuário falou (ex.: viagem, reserva)" },
+        amount: { type: Type.NUMBER },
+        operation: { type: Type.STRING, enum: ["DEPOSIT", "WITHDRAW"] },
+      },
+    },
     queryDetails: {
       type: Type.OBJECT,
       description: "Preencha SOMENTE quando action=QUERY",
       properties: {
-        intent: { type: Type.STRING, enum: ["SPENDING", "INCOME", "BALANCE", "LIST", "BY_CATEGORY", "TOP_EXPENSES", "CARD", "BUDGET", "BILLS", "SUBSCRIPTIONS", "FORECASTS", "AGENDA", "SUMMARY", "COMPARE"] },
+        intent: { type: Type.STRING, enum: ["SPENDING", "INCOME", "BALANCE", "LIST", "BY_CATEGORY", "TOP_EXPENSES", "CARD", "BUDGET", "BILLS", "SUBSCRIPTIONS", "FORECASTS", "AGENDA", "SUMMARY", "COMPARE", "GOALS"] },
         startDate: { type: Type.STRING, description: "YYYY-MM-DD, início do período" },
         endDate: { type: Type.STRING, description: "YYYY-MM-DD, fim do período (inclusive)" },
         category: { type: Type.STRING, description: "Uma das categorias padrão, se a pergunta for sobre uma categoria" },
@@ -81,6 +90,12 @@ Lazer: cinema, show, viagem, passeio, hobby, streaming, netflix, spotify
 Educação: escola, faculdade, curso, livro, material escolar
 Outros: qualquer coisa que não se encaixe nas anteriores
 
+### Metas / caixinhas (GOAL):
+O usuário separa dinheiro para um objetivo. NÃO é despesa nem receita.
+Palavras-chave: guardei, separei, poupei, coloquei na meta/caixinha/reserva, depositei na meta, juntei → operation=DEPOSIT; tirei/retirei/saquei/usei da meta/caixinha/reserva → operation=WITHDRAW.
+Exemplos: "guardei 200 na viagem" → GOAL {goalName:"viagem", amount:200, operation:DEPOSIT}; "coloquei 100 na reserva de emergência"; "tirei 300 da caixinha do carro" → WITHDRAW.
+Use os nomes de [Usuário] metas quando houver. "guardei 50" sem dizer onde: goalName vazio.
+
 ### Perguntas e consultas (QUERY) — o usuário quer SABER algo, não registrar:
 Sinais: pergunta ("quanto", "quais", "qual", "quando", "tenho", "como estou", "mostra", "lista", "resumo", "?"), sem dizer que gastou/recebeu agora.
 Preencha queryDetails. NÃO invente números: o app calcula a resposta com os dados do usuário.
@@ -100,6 +115,7 @@ PALAVRA-CHAVE x CATEGORIA (muito importante):
 - SUBSCRIPTIONS: assinaturas ("quais assinaturas eu tenho", "quanto pago de assinatura", "quando cobra a netflix" → search="netflix")
 - FORECASTS: previsões, o que tenho a receber/pagar previsto
 - AGENDA: compromissos, tarefas e lembretes ("o que tenho amanhã", "minha agenda da semana", "quando é o dentista") → eventKind conforme a pergunta (REMINDER para lembretes, TASK para tarefas, senão ALL); use search para o nome do evento
+- GOALS: metas/caixinhas ("como estão minhas metas", "quanto falta para a viagem" → search="viagem", "quanto tenho guardado")
 - COMPARE: comparar com o mês passado ("estou gastando mais que mês passado?")
 - SUMMARY: visão geral, conselho, "como estão minhas finanças", "onde posso economizar", "me dá um resumo"
 A mensagem traz [Datas] com os períodos já calculados — USE essas datas exatamente, não recalcule. Traz também [Usuário] com as categorias e cartões reais: em category use EXATAMENTE um nome dessa lista (se nenhum servir, deixe category vazio e use search); em cardName use o nome da lista.

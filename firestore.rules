@@ -42,11 +42,11 @@ service cloud.firestore {
     // Dados do usuário (todas têm o campo uid)
     match /{col}/{id} {
       allow read, update, delete: if col in ['transactions', 'fixedBills', 'creditCards', 'forecasts',
-                                             'budgetLimits', 'events', 'calendarConnections', 'calendarCategories']
+                                             'budgetLimits', 'events', 'calendarConnections', 'calendarCategories', 'goals']
                                   && ownsResource()
                                   && (request.method != 'update' || request.resource.data.uid == resource.data.uid);
       allow create: if col in ['transactions', 'fixedBills', 'creditCards', 'forecasts',
-                               'budgetLimits', 'events', 'calendarConnections', 'calendarCategories']
+                               'budgetLimits', 'events', 'calendarConnections', 'calendarCategories', 'goals']
                     && ownsRequest();
     }
 

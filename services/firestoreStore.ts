@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { dueCardCharges, isSubscription, activeIn, chargeId } from "./subscriptions";
+import { Goal, applyEntry, emojiFor } from "./goals";
 
 /** Como o saldo do topo de Finanças é calculado. */
 export type BalancePrefs = {
@@ -86,6 +87,7 @@ class FirestoreStore {
   events: CalendarEvent[] = [];
   calendarConnections: CalendarConnection[] = [];
   categories: CalendarCategory[] = [];
+  goals: Goal[] = [];
 
   private uid: string | null = null;
   private unsubs: Unsub[] = [];
@@ -117,6 +119,7 @@ class FirestoreStore {
     this.events = [];
     this.calendarConnections = [];
     this.categories = [];
+    this.goals = [];
     this.seeded = false;
   }
 
@@ -180,6 +183,7 @@ class FirestoreStore {
     bind<CalendarEvent>("events", (items) => (this.events = items));
     bind<CalendarConnection>("calendarConnections", (items) => (this.calendarConnections = items));
     bind<CalendarCategory>("calendarCategories", (items) => (this.categories = items));
+    bind<Goal>("goals", (items) => (this.goals = items.map((g: any) => ({ ...g, entries: g.entries || [], saved: Number(g.saved) || 0, target: Number(g.target) || 0 }))));
   }
 
   private async seedDefaultsOnce() {
@@ -304,6 +308,37 @@ class FirestoreStore {
     }
 
     return { ...(t as any), id: ref.id } as Transaction;
+  }
+
+  // --- METAS (caixinhas) ---
+  async addGoal(g: { name: string; target: number; deadline?: string | null; emoji?: string; initial?: number }) {
+    if (!this.uid) return null;
+    const base: Goal = { id: '', name: g.name.trim(), emoji: g.emoji || emojiFor(g.name), target: g.target, saved: 0, deadline: g.deadline || null, entries: [], completedAt: null };
+    const withInitial = g.initial && g.initial > 0 ? applyEntry(base, g.initial, 'Já guardado') : base;
+    const { id, ...data } = withInitial;
+    const ref = await addDoc(this.col("goals"), { ...data, uid: this.uid, createdAt: new Date().toISOString() });
+    return ref.id;
+  }
+
+  async updateGoal(id: string, patch: Partial<Pick<Goal, "name" | "emoji" | "target" | "deadline">>) {
+    const cur = this.goals.find((g) => g.id === id);
+    const next: any = { ...patch };
+    // mudar o alvo pode bater (ou desfazer) a meta
+    if (cur && patch.target !== undefined) next.completedAt = cur.saved >= patch.target && patch.target > 0 ? (cur.completedAt || new Date().toISOString()) : null;
+    await updateDoc(doc(db, "goals", id), next);
+  }
+
+  /** Guardar (amount > 0) ou retirar (amount < 0). Devolve a meta como ficou. */
+  async moveGoal(id: string, amount: number, note = "") {
+    const cur = this.goals.find((g) => g.id === id);
+    if (!cur) return null;
+    const next = applyEntry(cur, amount, note);
+    await updateDoc(doc(db, "goals", id), { saved: next.saved, entries: next.entries, completedAt: next.completedAt ?? null });
+    return next;
+  }
+
+  async deleteGoal(id: string) {
+    await deleteDoc(doc(db, "goals", id));
   }
 
   /** Grava os lançamentos de uma importação de fatura/extrato de uma vez (lotes de 400). Devolve os ids, para desfazer. */

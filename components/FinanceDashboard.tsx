@@ -42,6 +42,7 @@ import { SpendingBreakdown, IncomeExpenseChart } from './FinanceCharts';
 import SubscriptionsPanel from './SubscriptionsPanel';
 import AnnualReport from './AnnualReport';
 import StatementImport from './StatementImport';
+import { GoalsCard } from './Goals';
 import { chargesIn, upcomingCardCharges } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
@@ -285,6 +286,8 @@ const FinanceDashboard: React.FC = () => {
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <div className="lg:col-span-8 space-y-6">
+                        <GoalsCard />
+
                         <div className="bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex items-center justify-between mb-4">
                                 <div className="flex items-center space-x-2">

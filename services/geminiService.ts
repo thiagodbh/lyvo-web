@@ -13,7 +13,7 @@ export async function processUserCommand(text: string, imageBase64?: string) {
   const today = new Date();
   const dateContext = `Hoje é ${today.toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}. `;
   // v: versão do app — a IA só devolve consultas (QUERY) para quem sabe respondê-las
-  const body = { text: dateContext + calendarContext(today) + userContext() + text, imageBase64, v: 2 };
+  const body = { text: dateContext + calendarContext(today) + userContext() + text, imageBase64, v: 3 };
 
   try {
     const r: any = (await httpsCallable(getFunctions(), "aiAssistant", { timeout: 25000 })(body)).data;
@@ -49,6 +49,7 @@ function userContext() {
     const expense = [...new Set(store.budgetLimits.map((b) => (b.category || "").trim()).filter(Boolean))].slice(0, 30);
     const used = [...new Set(store.transactions.map((t) => (t.category || "").trim()).filter(Boolean))].filter((c) => !expense.includes(c)).slice(0, 20);
     const cards = store.creditCards.map((c) => c.name).filter(Boolean).slice(0, 10);
-    return `[Usuário] categorias de despesa: ${expense.join(", ") || "padrão"}; categorias de receita: ${INCOME_CATEGORIES.join(", ")}; outras categorias já usadas: ${used.join(", ") || "nenhuma"}; cartões: ${cards.join(", ") || "nenhum"}. [Mensagem] `;
+    const goals = store.goals.map((g) => g.name).filter(Boolean).slice(0, 15);
+    return `[Usuário] categorias de despesa: ${expense.join(", ") || "padrão"}; categorias de receita: ${INCOME_CATEGORIES.join(", ")}; outras categorias já usadas: ${used.join(", ") || "nenhuma"}; cartões: ${cards.join(", ") || "nenhum"}; metas: ${goals.join(", ") || "nenhuma"}. [Mensagem] `;
   } catch { return ""; }
 }

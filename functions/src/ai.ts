@@ -72,7 +72,9 @@ export const aiAssistant = onCall({ secrets: [GEMINI_API_KEY], timeoutSeconds: 3
   try {
     const parsed = JSON.parse(raw);
     // app antigo (aberto antes de atualizar) trataria a consulta como lançamento: pede para atualizar
-    if (parsed.action === "QUERY" && !(Number(req.data?.v) >= 2)) {
+    const v = Number(req.data?.v) || 0;
+    const needs = parsed.action === "GOAL" || parsed.queryDetails?.intent === "GOALS" ? 3 : parsed.action === "QUERY" ? 2 : 0;
+    if (v < needs) {
       return { message: "🔄 Tem uma versão nova do Lyvo que responde perguntas. Feche e abra o app (ou atualize a página) para usar.", data: { action: "UNKNOWN" } };
     }
     return { message: parsed.responseMessage || "Comando processado.", data: parsed };

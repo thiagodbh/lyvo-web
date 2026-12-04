@@ -3,11 +3,12 @@
 // em cima dos dados do próprio usuário — números exatos, sem a IA inventar valores.
 // Módulo puro (sem Firebase) para poder ser testado isolado.
 import { isSubscription, isCardSubscription, nextCharge, monthlyEquivalent, chargesIn } from './subscriptions';
+import { Goal, monthlyNeeded, monthLabel, progress, status } from './goals';
 import type { BudgetLimit, CalendarEvent, CreditCard, FixedBill, Forecast, Transaction } from '../types';
 
 export type QueryIntent =
   | 'SPENDING' | 'INCOME' | 'BALANCE' | 'LIST' | 'BY_CATEGORY' | 'TOP_EXPENSES'
-  | 'CARD' | 'BUDGET' | 'BILLS' | 'SUBSCRIPTIONS' | 'FORECASTS' | 'AGENDA' | 'SUMMARY' | 'COMPARE';
+  | 'CARD' | 'BUDGET' | 'BILLS' | 'SUBSCRIPTIONS' | 'FORECASTS' | 'AGENDA' | 'SUMMARY' | 'COMPARE' | 'GOALS';
 
 export type QueryDetails = {
   intent: QueryIntent;
@@ -27,6 +28,7 @@ export type AssistantData = {
   forecasts: Forecast[];
   budgetLimits: BudgetLimit[];
   events: CalendarEvent[];
+  goals?: Goal[];
 };
 
 // ─── utilidades ──────────────────────────────────────────────────────────────
@@ -319,6 +321,17 @@ function answer(q: QueryDetails, d: AssistantData, today: Date, start: string, e
         return `• ${b.name.trim()} — ${money(b.baseValue)}${b.frequency === 'YEARLY' ? '/ano' : '/mês'} (${card ? `💳 ${card.name.trim()}` : 'Pix'})${nx ? ` · próxima ${fmtDay(nx.date)}` : ''}`;
       });
       return `🔁 Suas assinaturas: ${money(total)} por mês${subs.length > 1 ? ` (${money(total * 12)} por ano)` : ''}.\n\n${lines.join('\n')}`;
+    }
+    case 'GOALS': {
+      const gs = (d.goals || []).filter((g) => matchSearch({ description: g.name }, q.search));
+      if (!gs.length) return q.search ? `Não achei meta com "${q.search}".` : 'Você ainda não tem metas. Crie uma em Finanças → Metas.';
+      const total = gs.reduce((s, g) => s + g.saved, 0);
+      const lines = gs.map((g) => {
+        const st = status(g, today), need = monthlyNeeded(g, today);
+        const tail = st === 'DONE' ? ' ✅ batida' : need > 0 ? ` · guarde ${money(need)}/mês até ${monthLabel(g.deadline)}` : '';
+        return `${g.emoji} ${g.name} — ${money(g.saved)} de ${money(g.target)} (${Math.floor(progress(g) * 100)}%)${tail}`;
+      });
+      return `🎯 Suas metas: ${money(total)} guardados.\n\n${lines.join('\n')}`;
     }
     case 'FORECASTS': {
       const month = monthKey(q.startDate ? start : ymd(today));
