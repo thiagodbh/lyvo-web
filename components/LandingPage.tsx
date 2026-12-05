@@ -1,908 +1,303 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
+import { SceneChat, SceneCards, SceneForecast, SceneBills, SceneGoals, SceneAgenda, SceneLimits } from './AppTour';
 
-const LYVO_CSS = `
-@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800;900&family=DM+Sans:wght@300;400;500;600&display=swap");
-/* ═══════════════════════════════════════════
-   LYVO v3 — DESIGN SYSTEM
-   Paleta: Navy + Teal elétrico + Coral + Cream
-═══════════════════════════════════════════ */
-:root{
-  /* Brand */
-  --teal:       #00D9B8;
-  --teal-dark:  #00B89C;
-  --teal-dim:   #00A98D;
-  --teal-glow:  rgba(0,217,184,.18);
-  --teal-light: #E6FAF7;
-  --teal-text:  #006B5E;
+// Fotos do Unsplash (licença livre).
+const photo = (id: string, w = 1200) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=75`;
+const PH = {
+  mulher: '1689799514696-b16af9b53753',
+  bh: '1700569861349-266929be3d4c',
+  homem: '1758598497476-c4a474397d9e',
+  casal: '1758523417089-62796c788411',
+  cafe: '1743184437508-f1b3b793922b',
+};
 
-  --coral:      #FF6247;
-  --coral-dark: #E8502F;
-  --coral-light:#FFF0ED;
-  --coral-text: #8B2A18;
+const LP_CSS = `
+@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap");
+.lp{
+  --ink:#07101F; --ink2:#0B1426; --ink3:#132038;
+  --teal:#00D9B8; --teal2:#0D9488; --teal-text:#0B7F72; --mint:#E6FAF6;
+  --coral:#FF6247; --cream:#FAF8F3; --cream2:#F2EFE7; --white:#fff;
+  --text:#0B1426; --text2:#3A4660; --text3:#6B7690; --border:rgba(11,20,38,.09);
+  --display:'Sora',system-ui,sans-serif; --body:'DM Sans',-apple-system,system-ui,sans-serif;
+  --pill:999px; --r:22px; --ease:cubic-bezier(.22,1,.36,1);
+  font-family:var(--body);color:var(--text);background:var(--white);overflow-x:clip;-webkit-font-smoothing:antialiased;line-height:1.55;
+}
+.lp *{box-sizing:border-box}
+.lp a{color:inherit}
+.lp h1,.lp h2,.lp h3{font-family:var(--display);letter-spacing:-.035em;line-height:1.04;margin:0;text-wrap:balance}
+.lp p{margin:0}
+.lp-wrap{max-width:1180px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left))}
+.lp-eyebrow{display:inline-flex;align-items:center;gap:8px;font-family:var(--display);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--teal-text)}
+.lp-eyebrow.on-dark{color:var(--teal)}
+.lp-eyebrow i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 20%,transparent)}
+.lp-h2{font-size:clamp(32px,4.6vw,58px);font-weight:800}
+.lp-lead{font-size:clamp(16px,1.6vw,19px);color:var(--text2);max-width:620px}
 
-  /* Ink (escuro) */
-  --ink:        #0B1426;
-  --ink2:       #132038;
-  --ink3:       #1C2E4A;
-  --ink-muted:  rgba(255,255,255,.55);
-  --ink-faint:  rgba(255,255,255,.12);
+/* botões */
+.lp-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;cursor:pointer;font-family:var(--display);font-weight:700;font-size:16px;border-radius:var(--pill);padding:17px 28px;text-decoration:none;transition:transform .25s var(--ease),box-shadow .25s var(--ease),background .2s}
+.lp-btn svg{width:18px;height:18px;transition:transform .25s var(--ease)}
+.lp-btn:hover svg{transform:translateX(3px)}
+.lp-btn-main{background:var(--teal);color:var(--ink);box-shadow:0 10px 30px -8px rgba(0,217,184,.55),inset 0 -2px 0 rgba(0,0,0,.12)}
+.lp-btn-main:hover{transform:translateY(-2px);box-shadow:0 16px 40px -10px rgba(0,217,184,.7),inset 0 -2px 0 rgba(0,0,0,.12)}
+.lp-btn-ghost{background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.16)}
+.lp-btn-ghost:hover{background:rgba(255,255,255,.12)}
+.lp-btn-dark{background:var(--ink2);color:#fff}
+.lp-btn-dark:hover{transform:translateY(-2px)}
 
-  /* Cream (claro) */
-  --cream:      #FAF9F4;
-  --cream2:     #F4F3EC;
-  --cream3:     #ECEAE0;
+/* nav */
+.lp-nav{position:fixed;top:0;left:0;right:0;z-index:100;padding-top:env(safe-area-inset-top);transition:background .3s,box-shadow .3s,backdrop-filter .3s}
+.lp-nav.solid{background:rgba(7,16,31,.78);backdrop-filter:saturate(1.4) blur(16px);-webkit-backdrop-filter:saturate(1.4) blur(16px);box-shadow:0 1px 0 rgba(255,255,255,.06)}
+.lp-nav-in{height:68px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.lp .lp-logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:-.02em}
+.lp-logo img{width:34px;height:34px;border-radius:10px}
+.lp-links{display:flex;gap:30px;list-style:none;margin:0;padding:0}
+.lp-links a{color:rgba(255,255,255,.7);text-decoration:none;font-size:15px;font-weight:500;transition:color .2s}
+.lp-links a:hover{color:#fff}
+.lp-nav-r{display:flex;align-items:center;gap:10px}
+.lp-enter{background:none;border:0;color:rgba(255,255,255,.85);font:600 15px var(--body);cursor:pointer;padding:10px 12px}
+.lp-nav .lp-btn{padding:11px 20px;font-size:14px}
+.lp-burger{display:none;background:none;border:0;padding:8px;cursor:pointer}
+.lp-burger span{display:block;width:22px;height:2px;background:#fff;margin:5px 0;border-radius:2px}
+.lp-mmenu{position:fixed;inset:0;z-index:150;background:var(--ink);padding:calc(24px + env(safe-area-inset-top)) 24px 32px;display:flex;flex-direction:column;transform:translateY(-100%);transition:transform .45s var(--ease)}
+.lp-mmenu.open{transform:none}
+.lp-mmenu a{color:#fff;font:700 30px var(--display);letter-spacing:-.03em;text-decoration:none;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+@media (max-width:900px){.lp-links,.lp-enter{display:none}.lp-burger{display:block}.lp-nav .lp-btn{display:none}}
 
-  /* Text */
-  --text:       #0B1426;
-  --text2:      #3C4F6B;
-  --text3:      #7A8BA3;
-  --text4:      #A8B6C8;
+/* hero */
+.lp-hero{position:relative;background:var(--ink);color:#fff;overflow:hidden;padding:calc(130px + env(safe-area-inset-top)) 0 90px;isolation:isolate}
+.lp-hero:before{content:"";position:absolute;inset:-20% -10% auto;height:120%;z-index:-1;background:
+  radial-gradient(40% 40% at 72% 38%,rgba(0,217,184,.28),transparent 70%),
+  radial-gradient(30% 30% at 20% 10%,rgba(58,134,255,.18),transparent 70%),
+  radial-gradient(35% 30% at 90% 90%,rgba(255,98,71,.14),transparent 70%)}
+.lp-hero:after{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(70% 60% at 60% 40%,#000,transparent)}
+.lp-hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.lp-hero h1{font-size:clamp(40px,5.6vw,74px);font-weight:800}
+.lp-hero h1 em{font-style:normal;background:linear-gradient(100deg,#00D9B8 10%,#7CF5E2 50%,#00D9B8 90%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lpShine 6s linear infinite}
+@keyframes lpShine{to{background-position:-200% 0}}
+.lp .lp-hero-sub{font-size:clamp(17px,1.7vw,20px);color:rgba(255,255,255,.72);max-width:560px;margin:26px 0 34px}
+.lp-hero-sub b{color:#fff;font-weight:600}
+.lp-hero-ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.lp-trust{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:26px;font-size:14px;color:rgba(255,255,255,.6)}
+.lp-trust span{display:inline-flex;align-items:center;gap:7px}
+.lp-trust span:before{content:"";width:16px;height:16px;border-radius:50%;background:rgba(0,217,184,.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-5' fill='none' stroke='%2300D9B8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.lp-pill{display:inline-flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border-radius:var(--pill);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-size:13.5px;color:rgba(255,255,255,.85);margin-bottom:26px}
+.lp-pill b{background:var(--teal);color:var(--ink);font:800 11px var(--display);padding:4px 9px;border-radius:var(--pill);letter-spacing:.04em}
 
-  /* UI */
-  --border:     #E4E2D8;
-  --border2:    #D4D2C8;
-  --chat-bg:    #EDE5D8;
-  --white:      #FFFFFF;
+/* palco 3D do celular */
+.lp-stage{position:relative;height:600px;perspective:1400px;display:flex;align-items:center;justify-content:center}
+.lp-stage-tilt{position:relative;transform-style:preserve-3d;transform:rotateY(calc(-16deg + var(--mx,0) * 10deg)) rotateX(calc(7deg - var(--my,0) * 8deg));transition:transform .8s var(--ease)}
+.lp-device{width:290px;height:580px;transform:translateZ(40px)}
+.lp-device-glow{position:absolute;inset:8% 4%;border-radius:50px;background:radial-gradient(closest-side,rgba(0,217,184,.55),transparent);filter:blur(40px);transform:translateZ(-80px)}
+.lp-float{position:absolute;z-index:3;background:rgba(255,255,255,.94);color:var(--ink2);border-radius:18px;padding:12px 14px;box-shadow:0 24px 50px -18px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.6) inset;font-size:12.5px;line-height:1.35;backdrop-filter:blur(10px);animation:lpBob 6s ease-in-out infinite}
+.lp-float small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.lp-float b{font:800 17px var(--display);letter-spacing:-.02em}
+.lp-float .g{color:#059669}.lp-float .o{color:#EA580C}
+.lp-f1{top:70px;left:-40px;transform:translateZ(110px);animation-delay:-1s}
+.lp-f2{bottom:110px;right:-58px;transform:translateZ(140px);animation-delay:-3s}
+.lp-f3{bottom:30px;left:-26px;transform:translateZ(90px);animation-delay:-4.5s}
+@keyframes lpBob{0%,100%{translate:0 0}50%{translate:0 -10px}}
+@media (max-width:960px){
+  .lp-hero{padding-top:calc(110px + env(safe-area-inset-top));padding-bottom:40px}
+  .lp-hero-grid{grid-template-columns:1fr;gap:10px}
+  .lp-stage{height:560px;margin-top:10px}
+  .lp-f1{left:-6px}.lp-f2{right:-8px}.lp-f3{left:4px}
+}
+@media (max-width:420px){.lp-device{width:262px;height:530px}.lp-stage{height:520px}.lp-float{font-size:11.5px;padding:10px 12px}.lp-float b{font-size:15px}}
 
-  /* Type */
-  --display: 'Sora', sans-serif;
-  --body:    'DM Sans', -apple-system, sans-serif;
+/* marquee */
+.lp-marq{background:var(--ink);padding:10px 0 70px;overflow:hidden}
+.lp-marq-in{mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.lp-marq-row{display:flex;gap:12px;width:max-content;animation:lpMarq 60s linear infinite;margin-bottom:12px}
+.lp-marq-row.rev{animation-direction:reverse;animation-duration:70s}
+.lp-chip{white-space:nowrap;padding:11px 18px;border-radius:18px;font-size:14.5px}
+.lp-chip.u{background:#3A86FF;color:#fff;border-bottom-right-radius:6px}
+.lp-chip.a{background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.08);border-bottom-left-radius:6px}
+@keyframes lpMarq{to{transform:translateX(-50%)}}
 
-  /* Layout */
-  --max: 1320px;
-  --r:   18px;
-  --r-sm:10px;
-  --pill:999px;
-}
+/* seção genérica */
+.lp-sec{padding:120px 0}
+.lp-sec.cream{background:var(--cream)}
+.lp-sec.dark{background:var(--ink);color:#fff}
+.lp-sec.dark .lp-lead{color:rgba(255,255,255,.66)}
+.lp-head{text-align:center;display:flex;flex-direction:column;align-items:center;gap:18px;margin-bottom:64px}
+@media (max-width:700px){.lp-sec{padding:84px 0}.lp-head{margin-bottom:44px}}
 
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{font-family:var(--body);color:var(--text);background:var(--white);overflow-x:hidden;-webkit-font-smoothing:antialiased;line-height:1.6}
+/* revelação ao rolar */
+.lp-rv{opacity:0;transform:translateY(28px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.lp-rv.in{opacity:1;transform:none}
+.lp-rv.d1{transition-delay:.08s}.lp-rv.d2{transition-delay:.16s}.lp-rv.d3{transition-delay:.24s}
 
-/* ── TOPBAR urgência ── */
-.topbar{
-  background:var(--coral);height:44px;
-  display:flex;align-items:center;justify-content:center;
-  font-family:var(--display);font-size:13px;font-weight:600;
-  color:#fff;gap:12px;padding:0 20px;text-align:center;
-}
-.topbar-timer{
-  background:rgba(0,0,0,.2);border-radius:4px;
-  padding:2px 10px;font-size:13px;letter-spacing:.04em;
-  font-weight:700;min-width:60px;text-align:center;
-}
-.topbar a{color:#fff;text-decoration:underline;font-weight:700}
-@media(max-width:560px){.topbar-text-long{display:none}}
-
-/* ── NAVBAR ── */
-header{
-  background:var(--white);
-  border-bottom:1px solid var(--border);
-  position:sticky;top:0;z-index:200;
-}
-nav{
-  max-width:var(--max);margin:0 auto;
-  padding:0 40px;height:68px;
-  display:flex;align-items:center;justify-content:space-between;gap:24px;
-}
-.logo{
-  text-decoration:none;display:flex;align-items:center;gap:10px;flex-shrink:0;
-}
-.logo-mark{width:38px;height:38px;display:block;flex-shrink:0;object-fit:contain}
-.logo-word{
-  font-family:var(--display);font-size:21px;font-weight:900;
-  color:var(--ink);letter-spacing:-0.04em;
-}
-.logo-word sup{font-size:10px;font-weight:600;color:var(--text3);vertical-align:super;letter-spacing:0}
-.nav-links{display:flex;gap:2px;list-style:none;flex:1;justify-content:center}
-.nav-links a{
-  font-family:var(--body);font-size:15px;font-weight:400;color:var(--text2);
-  text-decoration:none;padding:7px 14px;border-radius:var(--r-sm);
-  transition:color .15s,background .15s;
-}
-.nav-links a:hover{color:var(--ink);background:var(--cream)}
-.nav-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.btn-entrar{
-  font-family:var(--body);font-size:14px;font-weight:500;color:var(--text2);
-  text-decoration:none;padding:8px 16px;border-radius:var(--r-sm);
-  border:1px solid var(--border2);transition:all .15s;
-  background:none;cursor:pointer;
-}
-.btn-entrar:hover{background:var(--cream);color:var(--ink)}
-.btn-comprar{
-  font-family:var(--display);font-size:14px;font-weight:700;
-  color:var(--ink);background:var(--teal);
-  padding:9px 22px;border-radius:var(--pill);
-  text-decoration:none;transition:all .15s;
-  display:flex;align-items:center;gap:6px;
-}
-.btn-comprar:hover{background:var(--teal-dark);transform:translateY(-1px);box-shadow:0 6px 20px var(--teal-glow)}
-@media(max-width:860px){.nav-links{display:none}nav{padding:0 20px}}
-
-/* ── HERO ── */
-.hero{
-  background:var(--ink);
-  padding:80px 24px 0;
-  text-align:center;
-  overflow:hidden;
-  position:relative;
-}
-.hero::before{
-  content:'';position:absolute;
-  width:900px;height:900px;
-  background:radial-gradient(circle, var(--teal-glow) 0%, transparent 65%);
-  top:-300px;left:50%;transform:translateX(-50%);
-  pointer-events:none;
-}
-.hero-inner{max-width:800px;margin:0 auto;position:relative}
-.hero-badge{
-  display:inline-flex;align-items:center;gap:8px;
-  border:1px solid rgba(0,217,184,.3);
-  background:rgba(0,217,184,.06);
-  color:var(--teal);border-radius:var(--pill);
-  font-family:var(--display);font-size:12px;font-weight:600;
-  padding:7px 16px;margin-bottom:32px;letter-spacing:.05em;
-  text-transform:uppercase;
-}
-.hero-badge-pulse{
-  width:6px;height:6px;background:var(--teal);border-radius:50%;
-  animation:pulse 2s ease-in-out infinite;
-}
-@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.5)}}
-
-.hero h1{
-  font-family:var(--display);
-  font-size:clamp(38px,6vw,70px);
-  font-weight:900;
-  line-height:1.05;
-  letter-spacing:-0.045em;
-  color:#fff;
-  margin-bottom:8px;
-}
-.hero h1 .hl{color:var(--teal)}
-.hero h1 .hl-coral{color:var(--coral)}
-.hero-reframe{
-  font-family:var(--display);
-  font-size:clamp(15px,2vw,19px);
-  font-weight:500;
-  color:rgba(255,255,255,.5);
-  margin-bottom:28px;
-  letter-spacing:-0.01em;
-}
-.hero-sub{
-  font-size:18px;color:rgba(255,255,255,.65);
-  line-height:1.7;max-width:560px;margin:0 auto 44px;
-  font-weight:300;
-}
-.hero-ctas{
-  display:flex;flex-direction:column;align-items:center;gap:14px;
-  margin-bottom:20px;
-}
-.btn-hero-main{
-  font-family:var(--display);font-size:17px;font-weight:800;
-  color:var(--ink);background:var(--teal);
-  padding:18px 48px;border-radius:var(--pill);
-  text-decoration:none;transition:all .2s;
-  display:inline-flex;align-items:center;gap:10px;
-  letter-spacing:-0.01em;
-  border:none;cursor:pointer;
-}
-.btn-hero-main:hover{background:var(--teal-dark);transform:translateY(-2px);box-shadow:0 14px 40px var(--teal-glow)}
-.btn-hero-main svg{width:18px;height:18px;stroke:var(--ink);stroke-width:2.5;fill:none;transition:transform .2s}
-.btn-hero-main:hover svg{transform:translateX(3px)}
-.hero-trust{
-  display:flex;align-items:center;justify-content:center;
-  gap:20px;flex-wrap:wrap;font-size:13px;color:rgba(255,255,255,.35);
-}
-.hero-trust span{display:flex;align-items:center;gap:5px}
-
-/* Hero mockup phone */
-.hero-phone-wrap{
-  position:relative;margin-top:60px;display:inline-block;
-  max-width:360px;width:100%;
-}
-.hero-phone{
-  background:var(--white);border-radius:32px;
-  border:8px solid rgba(255,255,255,.12);
-  overflow:hidden;
-  box-shadow:0 40px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06);
-}
-.hero-phone-topbar{
-  background:var(--ink2);padding:12px 16px;
-  display:flex;align-items:center;gap:10px;
-  border-bottom:1px solid rgba(255,255,255,.06);
-}
-.hpt-avatar{
-  width:32px;height:32px;background:var(--teal);border-radius:50%;
-  display:flex;align-items:center;justify-content:center;
-  font-family:var(--display);font-size:13px;font-weight:800;color:var(--ink);flex-shrink:0;
-}
-.hpt-name{font-family:var(--display);font-size:13px;font-weight:700;color:#fff}
-.hpt-status{font-size:11px;color:var(--teal);font-weight:500;display:flex;align-items:center;gap:4px}
-.hpt-status::before{content:'';width:5px;height:5px;background:var(--teal);border-radius:50%}
-.hero-chat-bg{background:var(--chat-bg);padding:16px;min-height:300px;display:flex;flex-direction:column;gap:10px}
-.hcm{max-width:84%;padding:9px 13px;border-radius:12px;font-size:13px;line-height:1.5}
-.hcm-in{background:#fff;color:var(--text);align-self:flex-start;border-bottom-left-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.hcm-out{background:#D9F7D0;color:var(--text);align-self:flex-end;border-bottom-right-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.hcm-time{font-size:10px;color:var(--text3);margin-top:3px;text-align:right}
-.hero-chat-input{
-  background:var(--white);padding:10px 14px;
-  border-top:1px solid var(--border);
-  display:flex;align-items:center;gap:8px;
-}
-.hci-field{
-  flex:1;background:var(--cream2);border:none;border-radius:var(--pill);
-  padding:8px 14px;font-size:13px;color:var(--text3);
-  font-family:var(--body);outline:none;
-}
-.hci-ico{width:30px;height:30px;background:var(--cream2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer}
-.hci-send{width:30px;height:30px;background:var(--teal);border-radius:50%;display:flex;align-items:center;justify-content:center}
-.hci-send svg{width:13px;height:13px;stroke:var(--ink);fill:none;stroke-width:2}
-/* bottom nav mockup */
-.hero-phone-nav{
-  background:var(--white);border-top:1px solid var(--border);
-  padding:10px 0 6px;
-  display:grid;grid-template-columns:repeat(4,1fr);
-}
-.hpn-item{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--text3)}
-.hpn-item.active{color:var(--ink)}
-.hpn-icon{font-size:18px}
-
-/* fade-in animation */
-@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
-.hero-inner>*{animation:fadeUp .6s ease both}
-.hero-badge{animation-delay:.05s}
-.hero h1{animation-delay:.15s}
-.hero-reframe{animation-delay:.22s}
-.hero-sub{animation-delay:.28s}
-.hero-ctas{animation-delay:.34s}
-.hero-trust{animation-delay:.4s}
-.hero-phone-wrap{animation-delay:.5s}
-
-/* ── 3 STEPS (Miller plan) ── */
-.steps-section{
-  background:var(--cream);padding:72px 24px;
-  border-bottom:1px solid var(--border);
-}
-.steps-inner{max-width:900px;margin:0 auto;text-align:center}
-.steps-eyebrow{
-  font-family:var(--display);font-size:12px;font-weight:700;
-  color:var(--teal-text);letter-spacing:.1em;text-transform:uppercase;
-  margin-bottom:12px;
-}
-.steps-title{
-  font-family:var(--display);font-size:clamp(22px,2.8vw,32px);font-weight:800;
-  color:var(--ink);letter-spacing:-0.03em;margin-bottom:48px;
-}
-.steps-grid{display:flex;gap:0;position:relative}
-.steps-grid::before{
-  content:'';position:absolute;top:28px;left:calc(16.66% + 16px);right:calc(16.66% + 16px);
-  height:1px;background:var(--teal);opacity:.35;
-}
-.step{flex:1;display:flex;flex-direction:column;align-items:center;gap:14px;padding:0 16px}
-.step-num{
-  width:56px;height:56px;border-radius:50%;
-  background:var(--ink);
-  display:flex;align-items:center;justify-content:center;
-  font-family:var(--display);font-size:20px;font-weight:900;color:var(--teal);
-  flex-shrink:0;position:relative;z-index:1;
-  border:3px solid var(--cream);
-  box-shadow:0 0 0 1px var(--teal);
-}
-.step-title{font-family:var(--display);font-size:16px;font-weight:800;color:var(--ink)}
-.step-desc{font-size:14px;color:var(--text2);line-height:1.55;text-align:center}
-@media(max-width:600px){
-  .steps-grid{flex-direction:column;align-items:center;gap:32px}
-  .steps-grid::before{display:none}
-  .step{max-width:280px}
+/* história com celular fixo */
+.lp-story{display:grid;grid-template-columns:1fr 1fr;gap:60px;position:relative}
+.lp-story-sticky{position:sticky;top:0;height:100vh;display:flex;align-items:center;justify-content:center}
+.lp-story-phone{width:290px;height:580px;position:relative}
+.lp-story-phone:before{content:"";position:absolute;inset:-60px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,217,184,.22),transparent);z-index:-1}
+.lp-story-dots{position:absolute;right:-40px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.lp-story-dots i{width:6px;height:6px;border-radius:9px;background:rgba(11,20,38,.15);transition:all .4s var(--ease)}
+.lp-story-dots i.on{height:26px;background:var(--teal2)}
+.lp-ch{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:40px 0;opacity:.25;transition:opacity .6s var(--ease)}
+.lp-ch.on{opacity:1}
+.lp-ch-num{font:800 13px var(--display);color:var(--teal-text);letter-spacing:.12em;margin-bottom:16px}
+.lp-ch>h3{font-size:clamp(30px,3.6vw,46px);font-weight:800;margin-bottom:18px}
+.lp-ch>p{font-size:18px;color:var(--text2);max-width:480px}
+.lp-ch>ul{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:12px}
+.lp-ch>ul>li{display:flex;gap:12px;align-items:flex-start;font-size:16px;color:var(--text)}
+.lp-ch>ul>li:before{content:"";flex:none;margin-top:3px;width:20px;height:20px;border-radius:7px;background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-5' fill='none' stroke='%230D9488' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.lp-ch-phone{display:none}
+.lp-scene-in{height:100%;animation:lpSceneIn .7s var(--ease) both}
+@keyframes lpSceneIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@media (max-width:960px){
+  .lp-story{grid-template-columns:1fr;gap:0}
+  .lp-story-sticky{display:none}
+  .lp-ch{min-height:0;opacity:1;padding:0 0 84px}
+  .lp-ch-phone{display:block;width:262px;height:520px;margin:34px auto 0}
 }
 
-/* ── DOR vs SOLUÇÃO ── */
-.dor-section{background:var(--white);padding:80px 24px}
-.dor-inner{max-width:1060px;margin:0 auto}
-.section-eyebrow{
-  font-family:var(--display);font-size:12px;font-weight:700;
-  color:var(--teal-text);letter-spacing:.1em;text-transform:uppercase;
-  display:block;margin-bottom:12px;
-}
-.section-title{
-  font-family:var(--display);font-size:clamp(26px,3.5vw,44px);font-weight:900;
-  color:var(--ink);letter-spacing:-0.04em;line-height:1.1;
-  margin-bottom:48px;
-}
-.dor-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
-@media(max-width:700px){.dor-grid{grid-template-columns:1fr}}
-.dor-card{border-radius:var(--r);padding:32px}
-.dor-card.pain{
-  background:var(--cream);border:1px solid var(--border);
-}
-.dor-card.gain{
-  background:var(--ink);border:1px solid transparent;
-}
-.dor-card-label{
-  font-family:var(--display);font-size:13px;font-weight:700;
-  margin-bottom:20px;display:flex;align-items:center;gap:8px;
-}
-.dor-card.pain .dor-card-label{color:var(--text3)}
-.dor-card.gain .dor-card-label{color:var(--teal)}
-.dor-items{display:flex;flex-direction:column;gap:14px}
-.dor-item{display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.5}
-.dor-card.pain .dor-item{color:var(--text2)}
-.dor-card.gain .dor-item{color:rgba(255,255,255,.75)}
-.dor-icon{width:22px;height:22px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;margin-top:1px}
-.dor-icon.x{background:#FFE5E0;color:var(--coral)}
-.dor-icon.ok{background:rgba(0,217,184,.15);color:var(--teal)}
+/* seção humana */
+.lp-human{display:grid;grid-template-columns:1.1fr .9fr;gap:70px;align-items:center}
+.lp-photo{position:relative;border-radius:32px;overflow:visible}
+.lp-photo img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:32px;box-shadow:0 40px 80px -30px rgba(11,20,38,.45)}
+.lp-photo .lp-float{animation-duration:7s}
+.lp-photo .n1{top:9%;right:-28px}
+.lp-photo .n2{top:44%;left:-34px;animation-delay:-2s}
+.lp-photo .n3{bottom:8%;right:-18px;animation-delay:-4s}
+.lp-human h2{margin:18px 0 22px}
+.lp-quote{margin-top:34px;padding:22px 24px;border-radius:20px;background:#fff;border:1px solid var(--border);font-size:16px;color:var(--text2)}
+.lp-quote b{color:var(--text)}
+@media (max-width:960px){.lp-human{grid-template-columns:1fr;gap:40px}.lp-photo{max-width:460px;margin:0 auto}.lp-photo .n1{right:-6px}.lp-photo .n2{left:-6px}.lp-photo .n3{right:-4px}}
 
-/* ── BANNER INTERNO REFRAME ── */
-.shame-section{
-  background:var(--coral);padding:56px 24px;text-align:center;
-}
-.shame-section h2{
-  font-family:var(--display);font-size:clamp(22px,3.5vw,44px);font-weight:900;
-  color:#fff;letter-spacing:-0.035em;line-height:1.15;margin-bottom:14px;
-}
-.shame-section p{font-size:17px;color:rgba(255,255,255,.82);max-width:600px;margin:0 auto;line-height:1.65}
+/* situações */
+.lp-sits{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.lp-sit{position:relative;border-radius:26px;overflow:hidden;min-height:480px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;isolation:isolate;transition:transform .5s var(--ease)}
+.lp-sit:hover{transform:translateY(-6px)}
+.lp-sit img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform 1.2s var(--ease)}
+.lp-sit:hover img{transform:scale(1.06)}
+.lp-sit:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,16,31,.05) 20%,rgba(7,16,31,.9) 72%)}
+.lp-sit-body{padding:22px}
+.lp-sit-tag{font:700 11px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.lp-sit h3{font-size:22px;margin:8px 0 14px;font-weight:700;letter-spacing:-.02em}
+.lp-bub{font-size:13px;padding:9px 12px;border-radius:14px;margin-top:6px;max-width:94%}
+.lp-bub.u{background:#3A86FF;margin-left:auto;border-bottom-right-radius:4px}
+.lp-bub.a{background:rgba(255,255,255,.95);color:var(--ink2);border-bottom-left-radius:4px;font-weight:500}
+.lp-sit-body>p{font-size:13.5px;color:rgba(255,255,255,.78);margin-top:14px}
+@media (max-width:1060px){.lp-sits{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.lp-sits{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:84%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;margin:0 -20px;padding-left:20px;padding-right:20px;scrollbar-width:none}.lp-sit{scroll-snap-align:center;min-height:460px}}
 
-/* ── CUSTO DA DESORGANIZAÇÃO (Stakes — Kennedy) ── */
-.stakes-section{background:var(--cream);padding:80px 24px}
-.stakes-inner{max-width:940px;margin:0 auto}
-.stakes-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin-top:48px}
-@media(max-width:700px){.stakes-grid{grid-template-columns:1fr}}
-.stake-card{
-  background:var(--white);border:1px solid var(--border);border-radius:var(--r);
-  padding:28px 24px;position:relative;overflow:hidden;
-}
-.stake-card::before{
-  content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--coral);
-}
-.stake-val{font-family:var(--display);font-size:36px;font-weight:900;color:var(--coral);letter-spacing:-0.04em;line-height:1;margin-bottom:8px}
-.stake-label{font-family:var(--display);font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px}
-.stake-desc{font-size:14px;color:var(--text2);line-height:1.55}
+/* bento */
+.lp-bento{display:grid;grid-template-columns:repeat(6,1fr);gap:18px}
+.lp-tile{position:relative;background:#fff;border:1px solid var(--border);border-radius:26px;padding:28px;overflow:hidden;min-height:250px;display:flex;flex-direction:column;transition:transform .5s var(--ease),box-shadow .5s var(--ease)}
+.lp-tile:hover{transform:translateY(-4px);box-shadow:0 30px 60px -30px rgba(11,20,38,.25)}
+.lp-tile>h3{font-size:22px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}
+.lp-tile>p{font-size:15px;color:var(--text3)}
+.lp-tile .vis{margin-top:auto;padding-top:22px}
+.lp-tile.w3{grid-column:span 3}.lp-tile.w2{grid-column:span 2}.lp-tile.w4{grid-column:span 4}
+.lp-tile.ink{background:var(--ink2);color:#fff;border-color:transparent}.lp-tile.ink p{color:rgba(255,255,255,.6)}
+.lp-tile.teal{background:linear-gradient(140deg,#0D9488,#00B89C);color:#fff;border-color:transparent}.lp-tile.teal p{color:rgba(255,255,255,.8)}
+@media (max-width:900px){.lp-bento{grid-template-columns:1fr 1fr}.lp-tile.w3,.lp-tile.w2,.lp-tile.w4{grid-column:span 2}}
+.lp-pdf{display:flex;align-items:center;gap:12px}
+.lp-pdf .doc{width:52px;height:64px;border-radius:8px;background:#fff;border:1px solid var(--border);position:relative;box-shadow:0 8px 20px -8px rgba(0,0,0,.2)}
+.lp-pdf .doc:after{content:"PDF";position:absolute;bottom:8px;left:8px;font:800 10px var(--display);color:#fff;background:#E5484D;padding:2px 5px;border-radius:4px}
+.lp-pdf .arrow{flex:1;height:2px;background:repeating-linear-gradient(90deg,var(--teal2) 0 6px,transparent 6px 12px);animation:lpDash 1s linear infinite;background-size:12px 2px}
+@keyframes lpDash{to{background-position:12px 0}}
+.lp-pdf .rows{display:grid;gap:5px;width:46%}
+.lp-pdf .rows span{height:12px;border-radius:5px;background:var(--mint)}
+.lp-gcal{display:flex;gap:8px;flex-wrap:wrap}
+.lp-gcal span{font-size:12.5px;padding:7px 11px;border-radius:10px;font-weight:600}
+.lp-eye{display:flex;gap:10px;align-items:center;font:800 26px var(--display);letter-spacing:-.02em}
+.lp-eye i{font-style:normal;animation:lpBlur 4s ease-in-out infinite}
+@keyframes lpBlur{0%,40%{filter:none}50%,90%{filter:blur(8px)}}
+.lp-yr{display:flex;align-items:flex-end;gap:6px;height:90px}
+.lp-yr span{flex:1;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#00D9B8,#0D9488);transform-origin:bottom;animation:lpGrow 1.2s var(--ease) both}
+@keyframes lpGrow{from{transform:scaleY(0)}}
 
-/* ── FEATURES ALTERNADAS ── */
-.feat-section{padding:96px 24px}
-.feat-section.dark-bg{background:var(--ink)}
-.feat-section.cream-bg{background:var(--cream)}
-.feat-inner{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:center}
-.feat-inner.flip{direction:rtl}
-.feat-inner.flip>*{direction:ltr}
-@media(max-width:840px){
-  .feat-inner,.feat-inner.flip{grid-template-columns:1fr;gap:48px;direction:ltr}
-  .feat-inner.flip .feat-copy{order:-1}
-}
-.feat-tag{
-  display:inline-block;
-  font-family:var(--display);font-size:11px;font-weight:700;
-  padding:5px 14px;border-radius:var(--pill);letter-spacing:.08em;text-transform:uppercase;
-  margin-bottom:14px;
-}
-.feat-tag.light{background:var(--teal-light);color:var(--teal-text)}
-.feat-tag.dark{background:rgba(0,217,184,.12);color:var(--teal)}
-.feat-h3{
-  font-family:var(--display);
-  font-size:clamp(26px,2.8vw,38px);font-weight:900;
-  letter-spacing:-0.035em;line-height:1.1;margin-bottom:16px;
-}
-.feat-h3.on-dark{color:#fff}
-.feat-h3.on-light{color:var(--ink)}
-.feat-p{font-size:16px;line-height:1.72;margin-bottom:24px}
-.feat-p.on-dark{color:rgba(255,255,255,.6)}
-.feat-p.on-light{color:var(--text2)}
-.feat-list{display:flex;flex-direction:column;gap:11px}
-.feat-li{display:flex;align-items:flex-start;gap:10px;font-size:15px}
-.feat-li.on-dark{color:rgba(255,255,255,.7)}
-.feat-li.on-light{color:var(--text2)}
-.feat-check{
-  width:20px;height:20px;flex-shrink:0;margin-top:1px;
-  border-radius:50%;display:flex;align-items:center;justify-content:center;
-}
-.feat-check.teal{background:rgba(0,217,184,.15)}
-.feat-check.teal svg{stroke:var(--teal)}
-.feat-check.ink{background:var(--teal-light)}
-.feat-check.ink svg{stroke:var(--teal-text)}
-.feat-check svg{width:10px;height:10px;stroke-width:2.5;fill:none}
+/* comparativo */
+.lp-cmp{max-width:900px;margin:0 auto;border-radius:26px;overflow:hidden;border:1px solid var(--border);background:#fff}
+.lp-cmp-row{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;align-items:center;border-top:1px solid var(--border)}
+.lp-cmp-row:first-child{border-top:0}
+.lp-cmp-row>div{padding:16px 18px;font-size:15px}
+.lp-cmp-row>div:not(:first-child){text-align:center}
+.lp-cmp-row.h>div{font:700 13px var(--display);letter-spacing:.04em;color:var(--text3);text-transform:uppercase}
+.lp-cmp-row .ly{background:var(--mint);font-weight:700;color:var(--teal-text)}
+.lp-cmp-row.h .ly{background:var(--teal2);color:#fff}
+.lp-x{color:#C9CFDA;font-weight:700}.lp-ok{color:var(--teal2);font-weight:800;font-size:18px}
+@media (max-width:620px){.lp-cmp-row{grid-template-columns:1.5fr .8fr .8fr .9fr}.lp-cmp-row>div{padding:13px 8px;font-size:13px}.lp-cmp-row.h>div{font-size:10px}}
 
-/* App frame */
-.app-frame{
-  border-radius:24px;overflow:hidden;
-  box-shadow:0 24px 60px rgba(0,0,0,.2);
-  border:1px solid rgba(255,255,255,.08);
-}
-.app-frame.on-cream{border-color:var(--border);box-shadow:0 12px 40px rgba(11,20,38,.1)}
+/* preços */
+.lp-prices{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:900px;margin:0 auto}
+.lp-plan{position:relative;background:#fff;border:1px solid var(--border);border-radius:30px;padding:36px 32px;display:flex;flex-direction:column}
+.lp-plan.best{background:var(--ink2);color:#fff;border:0;box-shadow:0 40px 80px -30px rgba(11,20,38,.6)}
+.lp-plan.best:before{content:"";position:absolute;inset:-1px;border-radius:31px;padding:1px;background:linear-gradient(140deg,#00D9B8,transparent 40%,transparent 60%,#00D9B8);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.lp-plan-tag{position:absolute;top:-13px;left:32px;background:var(--teal);color:var(--ink);font:800 11px var(--display);letter-spacing:.08em;text-transform:uppercase;padding:6px 12px;border-radius:var(--pill)}
+.lp-plan-name{font:700 18px var(--display)}
+.lp-price{display:flex;align-items:flex-start;gap:4px;margin:18px 0 4px;font-family:var(--display)}
+.lp-price small{font-size:18px;font-weight:700;margin-top:10px}
+.lp-price b{font-size:64px;font-weight:800;letter-spacing:-.05em;line-height:1}
+.lp-price i{font-style:normal;font-size:22px;font-weight:700;margin-top:8px}
+.lp-plan-per{font-size:14px;opacity:.65}
+.lp-plan-eco{display:inline-block;margin-top:14px;font-size:13px;font-weight:700;color:var(--teal);background:rgba(0,217,184,.12);padding:6px 12px;border-radius:var(--pill)}
+.lp-plan ul{list-style:none;padding:0;margin:26px 0 30px;display:grid;gap:12px;font-size:15px}
+.lp-plan li{display:flex;gap:10px}
+.lp-plan li:before{content:"✓";font-weight:800;color:var(--teal2)}
+.lp-plan.best li:before{color:var(--teal)}
+.lp-plan .lp-btn{margin-top:auto;width:100%}
+.lp-plan-note{font-size:12.5px;opacity:.55;text-align:center;margin-top:12px}
+.lp-guar{display:flex;align-items:center;gap:24px;max-width:900px;margin:28px auto 0;padding:26px 30px;border-radius:26px;background:var(--cream);border:1px dashed rgba(13,148,136,.4)}
+.lp-seal{flex:none;width:92px;height:92px;border-radius:50%;display:grid;place-items:center;text-align:center;background:conic-gradient(from 0deg,#00D9B8,#0D9488,#00D9B8);color:#fff;font:800 12px/1.1 var(--display);letter-spacing:.04em;box-shadow:0 0 0 6px #fff,0 0 0 7px rgba(13,148,136,.3);animation:lpSpin 18s linear infinite}
+.lp-seal span{animation:lpSpin 18s linear infinite reverse;display:block}
+.lp-seal b{display:block;font-size:30px;letter-spacing:-.04em}
+@keyframes lpSpin{to{transform:rotate(360deg)}}
+.lp-guar h3{font-size:22px;margin-bottom:6px}
+.lp-guar p{font-size:15px;color:var(--text2)}
+@media (max-width:760px){.lp-prices{grid-template-columns:1fr}.lp-guar{flex-direction:column;text-align:center}}
 
-/* ── SCREEN CHAT ── */
-.s-chat{background:var(--chat-bg)}
-.s-chat-top{background:var(--white);padding:14px 16px;border-bottom:1px solid var(--border);text-align:center}
-.s-chat-top .sct-name{font-family:var(--display);font-size:14px;font-weight:800;color:var(--ink)}
-.s-chat-top .sct-status{font-size:11px;color:#25D366;font-weight:600;display:flex;align-items:center;justify-content:center;gap:4px}
-.s-chat-top .sct-status::before{content:'';width:5px;height:5px;background:#25D366;border-radius:50%}
-.s-actions{background:var(--white);padding:10px 12px;border-bottom:1px solid var(--border);display:flex;gap:8px}
-.s-act{flex:1;padding:8px 4px;border-radius:8px;text-align:center;font-size:11px;font-weight:700;font-family:var(--display);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
-.s-act.red{background:#FFF0F0;color:#E53935}
-.s-act.green{background:var(--teal-light);color:var(--teal-text)}
-.s-act.blue{background:#EEF2FF;color:#4F46E5}
-.s-body{padding:14px;display:flex;flex-direction:column;gap:9px;min-height:240px}
-.sm{max-width:82%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.5}
-.sm-in{background:var(--white);color:var(--text);align-self:flex-start;border-bottom-left-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.sm-out{background:#D9F7D0;color:var(--text);align-self:flex-end;border-bottom-right-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.sm-t{font-size:10px;color:var(--text3);margin-top:2px;text-align:right}
-.s-input{background:var(--white);padding:9px 12px;border-top:1px solid var(--border);display:flex;align-items:center;gap:7px}
-.si-field{flex:1;background:var(--cream2);border:none;border-radius:var(--pill);padding:7px 12px;font-size:12px;color:var(--text3);outline:none;font-family:var(--body)}
-.si-btn{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;background:var(--cream2);flex-shrink:0}
-.si-send{background:var(--teal)}
-.si-send svg{width:12px;height:12px;stroke:var(--ink);fill:none;stroke-width:2}
+/* faq */
+.lp-faq{max-width:780px;margin:0 auto}
+.lp-faq details{border-bottom:1px solid var(--border);padding:6px 0}
+.lp-faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px 0;font:600 18px var(--display);letter-spacing:-.01em}
+.lp-faq summary::-webkit-details-marker{display:none}
+.lp-faq summary:after{content:"+";flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--cream2);font-size:20px;font-weight:500;transition:transform .35s var(--ease),background .3s}
+.lp-faq details[open] summary:after{transform:rotate(45deg);background:var(--teal);color:var(--ink)}
+.lp-faq details p{padding:0 50px 22px 0;font-size:16px;color:var(--text2)}
 
-/* ── SCREEN FINANCEIRO ── */
-.s-fin{background:var(--cream2);padding:16px 14px}
-.sf-head h4{font-family:var(--display);font-size:20px;font-weight:900;color:var(--ink)}
-.sf-head p{font-size:12px;color:var(--text3);margin-top:1px}
-.sf-month{display:inline-flex;align-items:center;gap:7px;background:var(--cream3);border-radius:var(--pill);padding:5px 12px;font-size:12px;font-weight:700;color:#3B82F6;margin-top:8px;margin-bottom:14px}
-.sf-cards{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
-.sf-c{background:var(--white);border-radius:12px;padding:12px 14px;border-left:3px solid transparent;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-.sf-c.g{border-color:#22C55E}
-.sf-c.r{border-color:#EF4444}
-.sf-c.b{border-color:#3B82F6}
-.sf-cl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:3px}
-.sf-cv{font-family:var(--display);font-size:20px;font-weight:900}
-.sf-c.r .sf-cv{color:#EF4444}
-.sf-c.b .sf-cv{color:#3B82F6}
-.sf-c.g .sf-cv{color:var(--ink)}
-.previs{background:var(--white);border-radius:12px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-.previs-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px}
-.previs-name{font-family:var(--display);font-size:13px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:5px}
-.previs-tag{font-size:10px;font-weight:800;padding:2px 8px;border-radius:var(--pill)}
-.pt-pos{background:var(--teal-light);color:var(--teal-text)}
-.pt-neg{background:var(--coral-light);color:var(--coral-text)}
-.previs-lbl{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
-.previs-val{font-family:var(--display);font-size:26px;font-weight:900;color:var(--ink);letter-spacing:-0.03em;margin-bottom:10px}
-.previs-row{display:flex;gap:8px}
-.pm{flex:1;border-radius:8px;padding:9px 10px}
-.pm.green{background:var(--teal-light)}
-.pm.red{background:var(--coral-light)}
-.pm-l{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:3px}
-.pm.green .pm-l{color:var(--teal-text)}
-.pm.red .pm-l{color:var(--coral-text)}
-.pm-v{font-family:var(--display);font-size:13px;font-weight:900}
-.pm.green .pm-v{color:var(--teal-text)}
-.pm.red .pm-v{color:var(--coral-text)}
+/* cta final */
+.lp-final{position:relative;background:var(--ink);color:#fff;text-align:center;padding:130px 0 120px;overflow:hidden;isolation:isolate}
+.lp-final:before{content:"";position:absolute;left:50%;top:60%;width:900px;height:900px;translate:-50% -50%;z-index:-1;background:radial-gradient(closest-side,rgba(0,217,184,.3),transparent);animation:lpPulse 7s ease-in-out infinite}
+@keyframes lpPulse{50%{scale:1.12;opacity:.8}}
+.lp-final h2{font-size:clamp(38px,6vw,76px);font-weight:800;margin:0 auto 22px;max-width:900px}
+.lp-final p{font-size:19px;color:rgba(255,255,255,.66);max-width:560px;margin:0 auto 36px}
 
-/* ── SCREEN CARTÕES ── */
-.s-card-bg{background:var(--cream2);padding:14px}
-.s-card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.s-card-head h4{font-family:var(--display);font-size:16px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:6px}
-.s-card-novo{background:var(--cream3);border-radius:8px;font-size:12px;font-weight:700;color:var(--text2);padding:6px 12px}
-.card-strip{
-  background:var(--white);border-radius:14px;padding:16px 16px;
-  margin-bottom:10px;border:1px solid var(--border);
-  box-shadow:0 1px 3px rgba(0,0,0,.05);position:relative;overflow:hidden;
-}
-.card-strip-accent{position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:4px 0 0 4px}
-.cs-inter{background:#F97316}
-.cs-nu{background:#820AD1}
-.cs-info{padding-left:14px}
-.cs-name{font-family:var(--display);font-size:15px;font-weight:900;color:var(--ink)}
-.cs-best{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;font-weight:700;margin-bottom:8px}
-.cs-flabel{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;font-weight:600;margin-bottom:2px}
-.cs-fval{font-family:var(--display);font-size:22px;font-weight:900;color:var(--ink);margin-bottom:8px;letter-spacing:-0.02em}
-.cs-limit-row{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:5px}
-.cs-limit-free{font-weight:700;color:var(--text2)}
-.cs-bar{height:4px;background:var(--cream2);border-radius:2px;overflow:hidden}
-.cs-bar-fill{height:100%;border-radius:2px}
+/* rodapé */
+.lp-foot{background:#040A15;color:rgba(255,255,255,.55);padding:64px 0 calc(34px + env(safe-area-inset-bottom));font-size:14px}
+.lp-foot-grid{display:flex;flex-wrap:wrap;justify-content:space-between;gap:30px}
+.lp-foot a{color:rgba(255,255,255,.7);text-decoration:none;display:block;margin:6px 0}
+.lp-foot a:hover{color:#fff}
+.lp-foot h5{font:700 12px var(--display);letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.4);margin:0 0 10px}
+.lp-foot-bottom{margin-top:40px;padding-top:24px;border-top:1px solid rgba(255,255,255,.07);font-size:13px;color:rgba(255,255,255,.35)}
 
-/* ── SCREEN CONTAS FIXAS ── */
-.s-cf-bg{background:var(--cream2);padding:14px}
-.s-cf-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.s-cf-head h4{font-family:var(--display);font-size:16px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:6px}
-.s-cf-add{background:var(--cream3);border-radius:8px;font-size:12px;font-weight:700;color:var(--text2);padding:6px 12px}
-.cf-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--border)}
-.cf-row:last-child{border-bottom:none}
-.cf-icons-g{display:flex;gap:4px}
-.cf-ico-btn{width:24px;height:24px;background:var(--cream3);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text4)}
-.cf-info-g{flex:1}
-.cf-name-g{font-family:var(--display);font-size:13px;font-weight:800;color:var(--ink)}
-.cf-meta-g{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-top:1px}
-.cf-right-g{display:flex;align-items:center;gap:6px}
-.cf-status-g{font-size:10px;font-weight:800;color:#F59E0B;letter-spacing:.04em}
-.cf-toggle-g{width:34px;height:20px;background:var(--cream3);border-radius:var(--pill);border:1px solid var(--border);position:relative;flex-shrink:0}
-.cf-toggle-g::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+/* barra fixa de CTA no celular */
+.lp-sticky-cta{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;transform:translateY(140%);transition:transform .5s var(--ease)}
+.lp-sticky-cta.show{transform:none}
+.lp-sticky-cta .lp-btn{width:100%;box-shadow:0 20px 40px -12px rgba(0,0,0,.45)}
+@media (min-width:901px){.lp-sticky-cta{display:none}}
 
-/* ── MARQUEE ── */
-.marquee-wrap{background:var(--ink);padding:56px 0;overflow:hidden}
-.marquee-wrap .mq-label{text-align:center;font-family:var(--display);font-size:11px;font-weight:700;color:rgba(255,255,255,.3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:28px}
-.mq-row{overflow:hidden;margin-bottom:12px}
-.mq-track{display:flex;gap:12px;width:max-content;animation:mq 32s linear infinite}
-.mq-track.rev{animation-direction:reverse}
-@keyframes mq{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
-.mq-chip{white-space:nowrap;padding:10px 20px;border-radius:var(--pill);font-family:var(--body);font-size:14px;font-weight:500}
-.mq-chip.d{background:rgba(255,255,255,.06);color:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.1)}
-.mq-chip.g{background:rgba(0,217,184,.1);color:var(--teal);border:1px solid rgba(0,217,184,.2)}
-
-/* ── DEPOIMENTOS ── */
-.dep-section{background:var(--cream);padding:80px 24px}
-.dep-section .section-title{text-align:center;margin-bottom:48px}
-.dep-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;max-width:1060px;margin:0 auto}
-@media(max-width:800px){.dep-grid{grid-template-columns:1fr}}
-.dep-card{
-  background:var(--white);border:1px solid var(--border);border-radius:var(--r);
-  padding:28px;display:flex;flex-direction:column;gap:16px;
-  box-shadow:0 2px 12px rgba(0,0,0,.05);
-}
-.dep-stars{color:var(--coral);font-size:15px;letter-spacing:2px}
-.dep-text{font-size:15px;color:var(--text2);line-height:1.7;font-style:italic;flex:1}
-.dep-text::before{content:'"'}
-.dep-text::after{content:'"'}
-.dep-author{display:flex;align-items:center;gap:12px}
-.dep-avatar{
-  width:42px;height:42px;border-radius:50%;
-  font-family:var(--display);font-size:14px;font-weight:800;color:#fff;
-  display:flex;align-items:center;justify-content:center;flex-shrink:0;
-}
-.da-1{background:var(--coral)}
-.da-2{background:var(--teal-text)}
-.da-3{background:var(--ink3)}
-.dep-name{font-family:var(--display);font-size:14px;font-weight:800;color:var(--ink)}
-.dep-role{font-size:13px;color:var(--text3)}
-.dep-highlight{
-  background:var(--teal-light);border-radius:8px;padding:8px 12px;
-  font-size:13px;font-weight:600;color:var(--teal-text);margin-top:4px;
-  display:flex;align-items:center;gap:6px;
-}
-
-/* ── NÚMEROS ── */
-.num-section{background:var(--white);padding:80px 24px;text-align:center}
-.num-section .section-title{margin-bottom:48px}
-.num-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;max-width:860px;margin:0 auto}
-.num-card{
-  background:var(--cream);border:1px solid var(--border);border-radius:var(--r);
-  padding:32px 28px;flex:1;min-width:180px;max-width:215px;
-}
-.num-val{font-family:var(--display);font-size:48px;font-weight:900;color:var(--teal-text);line-height:1;letter-spacing:-0.05em}
-.num-label{font-size:14px;color:var(--text2);margin-top:10px;line-height:1.45}
-
-/* ── GARANTIA ── */
-.garantia-section{background:var(--ink);padding:72px 24px;text-align:center}
-.garantia-inner{max-width:660px;margin:0 auto}
-.garantia-badge{
-  width:90px;height:90px;border-radius:50%;background:var(--teal);
-  display:flex;align-items:center;justify-content:center;
-  font-family:var(--display);font-size:11px;font-weight:900;color:var(--ink);
-  text-align:center;line-height:1.2;letter-spacing:.02em;text-transform:uppercase;
-  margin:0 auto 28px;
-  box-shadow:0 0 0 8px rgba(0,217,184,.15);
-}
-.garantia-section h2{
-  font-family:var(--display);font-size:clamp(24px,3.5vw,38px);font-weight:900;
-  color:#fff;letter-spacing:-0.035em;margin-bottom:16px;line-height:1.15;
-}
-.garantia-section h2 span{color:var(--teal)}
-.garantia-section p{font-size:17px;color:rgba(255,255,255,.55);line-height:1.7;margin-bottom:16px}
-.garantia-legal{font-size:13px;color:rgba(255,255,255,.25)}
-
-/* ── PRICING ── */
-.pricing-section{background:var(--cream);padding:96px 24px}
-.pricing-intro{text-align:center;max-width:620px;margin:0 auto}
-.pricing-value-anchor{
-  background:var(--white);border:1px solid var(--border);border-radius:var(--r);
-  padding:24px 28px;margin:40px auto 48px;max-width:560px;
-  display:flex;align-items:center;gap:18px;
-  box-shadow:0 2px 12px rgba(0,0,0,.05);
-}
-.pva-icon{font-size:36px;flex-shrink:0}
-.pva-text{font-size:15px;color:var(--text2);line-height:1.6}
-.pva-text strong{color:var(--coral);font-weight:800}
-.pricing-grid{display:flex;gap:24px;justify-content:center;flex-wrap:wrap;max-width:820px;margin:0 auto}
-.plan{
-  background:var(--white);border:1.5px solid var(--border);border-radius:24px;
-  padding:36px 32px;flex:1;min-width:300px;max-width:380px;position:relative;
-}
-.plan.feat{border-color:var(--teal);box-shadow:0 0 0 4px var(--teal-glow)}
-.plan-star{
-  position:absolute;top:-14px;left:50%;transform:translateX(-50%);
-  background:var(--teal);color:var(--ink);
-  font-family:var(--display);font-size:12px;font-weight:800;
-  padding:5px 18px;border-radius:var(--pill);white-space:nowrap;
-  letter-spacing:.02em;
-}
-.plan-name{font-family:var(--display);font-size:15px;font-weight:700;color:var(--text2);margin-bottom:8px}
-.plan-p-row{display:flex;align-items:baseline;gap:1px}
-.plan-cur{font-family:var(--display);font-size:20px;font-weight:800;color:var(--ink)}
-.plan-price{font-family:var(--display);font-size:52px;font-weight:900;color:var(--ink);line-height:1;letter-spacing:-0.05em}
-.plan-dec{font-family:var(--display);font-size:24px;font-weight:700;color:var(--ink)}
-.plan-period{font-size:13px;color:var(--text3);margin-bottom:6px}
-.plan-economy{
-  display:inline-block;background:var(--teal-light);color:var(--teal-text);
-  font-family:var(--display);font-size:12px;font-weight:700;
-  padding:3px 10px;border-radius:var(--pill);margin-bottom:24px;
-}
-.plan-features{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
-.pf{display:flex;align-items:flex-start;gap:9px;font-size:14px;color:var(--text2)}
-.pf-check{color:var(--teal-text);font-weight:700;flex-shrink:0}
-.plan-cta{
-  display:block;text-align:center;padding:15px;border-radius:var(--pill);
-  font-family:var(--display);font-size:15px;font-weight:800;text-decoration:none;
-  transition:all .2s;letter-spacing:-.01em;
-}
-.plan-cta-solid{background:var(--teal);color:var(--ink)}
-.plan-cta-solid:hover{background:var(--teal-dark);transform:translateY(-1px);box-shadow:0 8px 28px var(--teal-glow)}
-.plan-cta-outline{border:1.5px solid var(--border2);color:var(--text2)}
-.plan-cta-outline:hover{border-color:var(--teal);color:var(--teal-text)}
-.plan-note{text-align:center;font-size:12px;color:var(--text4);margin-top:10px}
-
-/* ── FAQ ── */
-.faq-section{padding:80px 24px;background:var(--white)}
-.faq-inner{max-width:660px;margin:0 auto}
-.faq-item{border-bottom:1px solid var(--border)}
-.faq-q{
-  padding:20px 0;display:flex;justify-content:space-between;align-items:center;gap:16px;
-  cursor:pointer;user-select:none;font-family:var(--display);font-size:16px;font-weight:700;color:var(--ink);
-  transition:color .15s;
-}
-.faq-q:hover{color:var(--teal-text)}
-.faq-icon{
-  width:26px;height:26px;flex-shrink:0;background:var(--cream);border-radius:50%;
-  display:flex;align-items:center;justify-content:center;
-  color:var(--text2);font-size:16px;font-weight:400;transition:transform .3s,background .2s;
-}
-.faq-item.open .faq-icon{transform:rotate(45deg);background:var(--teal-light);color:var(--teal-text)}
-.faq-a{max-height:0;overflow:hidden;transition:max-height .35s ease}
-.faq-a-inner{padding:0 0 20px;font-size:15px;color:var(--text2);line-height:1.7}
-.faq-item.open .faq-a{max-height:400px}
-
-/* ── CTA FINAL ── */
-.cta-final{
-  background:var(--ink);padding:100px 24px;text-align:center;
-  position:relative;overflow:hidden;
-}
-.cta-final::before{
-  content:'';position:absolute;
-  width:700px;height:700px;
-  background:radial-gradient(circle, rgba(0,217,184,.1) 0%, transparent 65%);
-  top:-200px;left:50%;transform:translateX(-50%);pointer-events:none;
-}
-.cta-final::after{
-  content:'';position:absolute;
-  width:400px;height:400px;
-  background:radial-gradient(circle, rgba(255,98,71,.08) 0%, transparent 65%);
-  bottom:-100px;right:10%;pointer-events:none;
-}
-.cta-final h2{
-  font-family:var(--display);font-size:clamp(30px,5vw,58px);font-weight:900;
-  color:#fff;letter-spacing:-0.045em;line-height:1.05;margin-bottom:20px;
-  position:relative;
-}
-.cta-final h2 span{color:var(--teal)}
-.cta-final p{
-  font-size:18px;color:rgba(255,255,255,.5);max-width:480px;
-  margin:0 auto 44px;line-height:1.65;position:relative;
-}
-.cta-final-note{margin-top:20px;font-size:13px;color:rgba(255,255,255,.25);position:relative}
-.cta-final>*{position:relative}
-
-/* ── FOOTER ── */
-footer{background:var(--ink2);border-top:1px solid rgba(255,255,255,.05);padding:52px 24px 32px}
-.footer-grid{max-width:var(--max);margin:0 auto;display:grid;grid-template-columns:2fr 1fr 1fr;gap:48px;margin-bottom:48px}
-@media(max-width:700px){.footer-grid{grid-template-columns:1fr;gap:32px}}
-.footer-brand .fb-name{
-  font-family:var(--display);font-size:22px;font-weight:900;color:#fff;
-  letter-spacing:-0.04em;margin-bottom:10px;display:flex;align-items:center;gap:8px;
-}
-.fb-dot{width:8px;height:8px;background:var(--teal);border-radius:50%}
-.footer-brand p{font-size:14px;color:rgba(255,255,255,.3);max-width:260px;line-height:1.65}
-.footer-col h5{font-family:var(--display);font-size:11px;font-weight:700;color:rgba(255,255,255,.25);letter-spacing:.1em;text-transform:uppercase;margin-bottom:16px}
-.footer-col a{display:block;font-size:14px;color:rgba(255,255,255,.35);text-decoration:none;margin-bottom:10px;transition:color .15s}
-.footer-col a:hover{color:rgba(255,255,255,.75)}
-.footer-bottom{border-top:1px solid rgba(255,255,255,.06);padding-top:24px;text-align:center;font-size:13px;color:rgba(255,255,255,.18)}
-
-/* ── COMPARATIVO ── */
-.compare-section{padding:80px 24px;background:var(--cream)}
-.compare-inner{max-width:800px;margin:0 auto}
-table.cmp{width:100%;border-collapse:collapse;font-size:15px}
-table.cmp th{font-family:var(--display);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:13px 20px;text-align:left;color:var(--text3);border-bottom:2px solid var(--border)}
-table.cmp th:not(:first-child){text-align:center}
-table.cmp td{padding:12px 20px;border-bottom:1px solid var(--border);color:var(--text2)}
-table.cmp td:not(:first-child){text-align:center}
-table.cmp tr:last-child td{border-bottom:none}
-.cmp-lyvo th,.cmp-lyvo td{background:var(--teal-light)}
-.cmp-lyvo th{color:var(--teal-text);border-bottom-color:rgba(0,217,184,.25);border-radius:var(--r-sm) var(--r-sm) 0 0}
-.ck{color:var(--teal-text);font-size:17px;font-weight:900}
-.cx{color:var(--text4);font-size:17px}
-/* ══════════════════════════════════════════
-   RESPONSIVO COMPLETO
-══════════════════════════════════════════ */
-
-/* ── Mobile hamburger menu ── */
-.nav-hamburger{
-  display:none;
-  flex-direction:column;gap:5px;cursor:pointer;
-  background:none;border:none;padding:4px;
-}
-.nav-hamburger span{
-  display:block;width:22px;height:2px;
-  background:var(--ink);border-radius:2px;
-  transition:all .3s;
-}
-.mobile-menu{
-  display:none;
-  position:fixed;top:0;left:0;right:0;bottom:0;
-  background:var(--white);z-index:300;
-  flex-direction:column;padding:24px;
-}
-.mobile-menu.open{display:flex}
-.mobile-menu-head{
-  display:flex;justify-content:space-between;align-items:center;
-  margin-bottom:40px;
-}
-.mobile-menu-close{
-  background:var(--cream2);border:none;border-radius:50%;
-  width:36px;height:36px;cursor:pointer;font-size:18px;
-  display:flex;align-items:center;justify-content:center;
-}
-.mobile-menu-links{
-  display:flex;flex-direction:column;gap:4px;flex:1;
-}
-.mobile-menu-links a{
-  font-family:var(--display);font-size:22px;font-weight:800;
-  color:var(--ink);text-decoration:none;padding:12px 0;
-  border-bottom:1px solid var(--border);letter-spacing:-0.02em;
-  transition:color .15s;
-}
-.mobile-menu-links a:hover{color:var(--teal-text)}
-.mobile-menu-actions{
-  display:flex;flex-direction:column;gap:12px;
-  padding-top:32px;
-}
-.mobile-menu-actions .btn-hero-main{
-  display:flex;justify-content:center;
-  font-family:var(--display);font-size:16px;font-weight:800;
-  color:var(--ink);background:var(--teal);
-  padding:16px;border-radius:var(--pill);
-  text-decoration:none;
-}
-.mobile-menu-actions .btn-entrar-mobile{
-  display:block;text-align:center;
-  font-family:var(--display);font-size:15px;font-weight:700;
-  color:var(--text2);border:1.5px solid var(--border2);
-  padding:14px;border-radius:var(--pill);text-decoration:none;
-  background:none;cursor:pointer;width:100%;
-}
-
-/* ── Tablet (≤1024px) ── */
-@media(max-width:1024px){
-  nav{padding:0 24px}
-  .nav-links{gap:0}
-  .nav-links a{padding:7px 10px;font-size:14px}
-  .feat-inner,.feat-inner.flip{gap:48px}
-}
-
-/* ── Mobile landscape / small tablet (≤860px) ── */
-@media(max-width:860px){
-  .nav-links{display:none}
-  .btn-entrar{display:none}
-  .nav-hamburger{display:flex}
-
-  .feat-inner,.feat-inner.flip{
-    grid-template-columns:1fr;gap:40px;direction:ltr
-  }
-  .feat-inner.flip .feat-copy{order:-1}
-
-  .stakes-grid{grid-template-columns:1fr}
-  .dor-grid{grid-template-columns:1fr}
-  .pricing-grid{flex-direction:column;align-items:center}
-  .plan{min-width:unset;width:100%;max-width:500px}
-}
-
-/* ── Mobile portrait (≤600px) ── */
-@media(max-width:600px){
-  /* Nav */
-  nav{padding:0 16px;height:60px}
-  .logo-word{font-size:18px}
-
-  /* Topbar */
-  .topbar{font-size:11px;gap:8px;height:auto;padding:8px 12px;flex-wrap:wrap;min-height:40px}
-  .topbar-timer{font-size:11px;padding:2px 8px}
-
-  /* Hero */
-  .hero{padding:48px 16px 0}
-  .hero h1{font-size:clamp(30px,9vw,42px);letter-spacing:-0.04em}
-  .hero-sub{font-size:16px;margin-bottom:32px}
-  .hero-badge{font-size:11px;padding:6px 12px}
-  .btn-hero-main{font-size:15px;padding:15px 28px;width:100%;justify-content:center}
-  .hero-trust{font-size:12px;gap:12px}
-  .hero-phone-wrap{max-width:100%}
-
-  /* Steps */
-  .steps-section{padding:48px 16px}
-  .steps-grid{flex-direction:column;align-items:center;gap:28px}
-  .steps-grid::before{display:none}
-  .step{max-width:100%;padding:0 8px}
-  .steps-title{font-size:22px}
-
-  /* Sections */
-  .dor-section{padding:48px 16px}
-  .shame-section{padding:40px 16px}
-  .shame-section h2{font-size:clamp(22px,7vw,36px)}
-  .stakes-section{padding:48px 16px}
-  .stakes-grid{grid-template-columns:1fr;gap:14px}
-  .stake-val{font-size:30px}
-
-  /* Features */
-  .feat-section{padding:56px 16px}
-  .feat-h3{font-size:clamp(22px,7vw,32px)}
-  .feat-desc{font-size:15px}
-
-  /* Marquee */
-  .mq-chip{font-size:13px;padding:8px 16px}
-
-  /* Testimonials */
-  .dep-section{padding:48px 16px}
-  .dep-grid{grid-template-columns:1fr;gap:16px}
-
-  /* Compare */
-  .compare-section{padding:48px 16px}
-  table.cmp{font-size:13px}
-  table.cmp th,table.cmp td{padding:10px 12px}
-
-  /* Numbers */
-  .num-section{padding:48px 16px}
-  .num-grid{gap:14px}
-  .num-card{min-width:calc(50% - 7px);max-width:calc(50% - 7px);padding:24px 16px}
-  .num-val{font-size:38px}
-
-  /* Garantia */
-  .garantia-section{padding:48px 16px}
-
-  /* Pricing */
-  .pricing-section{padding:56px 16px}
-  .plan{padding:28px 20px}
-  .plan-price{font-size:42px}
-  .pricing-value-anchor{flex-direction:column;gap:12px;padding:20px}
-
-  /* FAQ */
-  .faq-section{padding:48px 16px}
-  .faq-q{font-size:15px}
-
-  /* CTA Final */
-  .cta-final{padding:64px 16px}
-  .cta-final h2{font-size:clamp(26px,8vw,44px)}
-  .cta-final p{font-size:16px}
-  .cta-final .btn-hero-main{width:100%;justify-content:center;font-size:15px;padding:16px 24px}
-  .cta-final-note{font-size:12px}
-
-  /* Footer */
-  footer{padding:40px 16px 24px}
-  .footer-grid{grid-template-columns:1fr;gap:28px}
-
-  /* Google Agenda section */
-  .feat-section .feat-inner[style*="grid-template-columns"]{
-    display:flex!important;flex-direction:column!important;gap:40px!important;
-  }
-}
-
-/* ── Muito pequeno (≤380px) ── */
-@media(max-width:380px){
-  .hero h1{font-size:28px}
-  .num-card{min-width:100%;max-width:100%}
-  .hero-trust{flex-direction:column;gap:8px;align-items:center}
-}
-
-/* ── Tabela comparativa responsiva ── */
-@media(max-width:640px){
-  .compare-inner{overflow-x:auto}
-  table.cmp{min-width:480px}
-}
-
-/* ── Scroll offset para header fixo ── */
-#recursos,#como-funciona,#depoimentos,#planos,#faq{
-  scroll-margin-top:72px;
-}
-@media(max-width:600px){
-  #recursos,#como-funciona,#depoimentos,#planos,#faq{
-    scroll-margin-top:60px;
-  }
-}
-
+@media (prefers-reduced-motion:reduce){.lp *{animation:none!important;transition:none!important}.lp-rv{opacity:1;transform:none}}
 `;
+
+const Arrow = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+
+/** Monta a cena só quando está perto da tela (economiza bateria) e recomeça a animação ao voltar. */
+function LazyScene({ Scene, className }: { Scene: React.FC; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => setOn(e.isIntersecting), { rootMargin: '120px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={ref} className={className}>{on && <div className="lp-scene-in"><Scene /></div>}</div>;
+}
 
 interface LandingPageProps {
   onLogin: (email: string, password: string) => Promise<void> | void;
@@ -911,11 +306,14 @@ interface LandingPageProps {
 }
 
 const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPassword }) => {
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [timerText, setTimerText] = useState('00:00:00');
+  const [menu, setMenu] = useState(false);
+  const [solid, setSolid] = useState(false);
+  const [stickyCta, setStickyCta] = useState(false);
+  const [chapter, setChapter] = useState(0);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
 
-  /* ── Modal states ── */
+  /* ── Modal ── */
   const [showModal, setShowModal] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -930,9 +328,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [income, setIncome] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
 
-  const openLoginModal = () => { setIsSignUp(false); setFormError(null); setShowModal(true); };
-  const openSignUpModal = () => { setIsSignUp(true); setFormError(null); setShowModal(true); };
-  // Preços vêm do admin (Planos). Botão de plano: cria a conta e vai direto para o pagamento.
+  const openLoginModal = () => { setIsSignUp(false); setFormError(null); setShowModal(true); setMenu(false); };
+  const openSignUpModal = () => { setIsSignUp(true); setFormError(null); setShowModal(true); setMenu(false); };
   const { cfg: billing } = useBillingConfig();
   const td = Math.min(7, Math.max(1, billing.trialDays ?? 3));
   const annual = billing.plans.find((p) => p.interval === 'year' && p.active);
@@ -942,6 +339,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [aInt, aDec] = money(annualMonth).split(',');
   const [mInt, mDec] = money(monthly?.price ?? 24.9).split(',');
   const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 50;
+  const perDay = money(annualMonth / 30);
   const buyPlan = (planId: string) => (e: React.MouseEvent) => { e.preventDefault(); setPlanIntent(planId); openSignUpModal(); };
   const closeModal = () => { setShowModal(false); setEmail(''); setPassword(''); setFormError(null); };
 
@@ -949,752 +347,398 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     e.preventDefault();
     setFormError(null);
     try {
-      if (isSignUp) {
-        await onSignUp({ name, email, password, phone, birthDate, city, state: userState, income, whatsappOptIn });
-      } else {
-        await onLogin(email, password);
-      }
+      if (isSignUp) await onSignUp({ name, email, password, phone, birthDate, city, state: userState, income, whatsappOptIn });
+      else await onLogin(email, password);
       closeModal();
     } catch (err: any) {
       setFormError(err?.message || 'Erro ao realizar operação.');
     }
   };
 
-  /* ── Inject CSS ── */
+  /* ── CSS ── */
   useEffect(() => {
-    const el = document.createElement('style');
-    el.id = 'lyvo-lp-styles';
-    if (!document.getElementById('lyvo-lp-styles')) {
-      el.innerHTML = LYVO_CSS;
-      document.head.appendChild(el);
+    if (!document.getElementById('lyvo-lp2')) {
+      const el = document.createElement('style'); el.id = 'lyvo-lp2'; el.innerHTML = LP_CSS; document.head.appendChild(el);
     }
-    return () => { document.getElementById('lyvo-lp-styles')?.remove(); };
+    return () => { document.getElementById('lyvo-lp2')?.remove(); };
   }, []);
 
-  /* ── Countdown ── */
+  /* ── Nav sólida, CTA fixo no celular ── */
   useEffect(() => {
-    const end = new Date();
-    end.setHours(23, 59, 59, 0);
-    const tick = () => {
-      const diff = end.getTime() - Date.now();
-      if (diff < 0) { setTimerText('EXPIRANDO'); return; }
-      const h = Math.floor(diff / 3600000).toString().padStart(2, '0');
-      const m = Math.floor((diff % 3600000) / 60000).toString().padStart(2, '0');
-      const s = Math.floor((diff % 60000) / 1000).toString().padStart(2, '0');
-      setTimerText(`${h}:${m}:${s}`);
+    const on = () => {
+      setSolid(window.scrollY > 30);
+      const h = heroRef.current?.offsetHeight ?? 800;
+      const nearEnd = window.innerHeight + window.scrollY > document.body.scrollHeight - 900;
+      setStickyCta(window.scrollY > h * 0.8 && !nearEnd);
     };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
   }, []);
 
-  /* ── Active nav ── */
+  /* ── Revelação ao rolar ── */
   useEffect(() => {
-    const ids = ['recursos', 'como-funciona', 'depoimentos', 'planos', 'faq'];
-    const handleScroll = () => {
-      let current = '';
-      ids.forEach(id => {
-        const el = document.getElementById(id);
-        if (el && window.scrollY >= el.offsetTop - 120) current = id;
-      });
-      document.querySelectorAll<HTMLAnchorElement>('.nav-links a').forEach(a => {
-        const href = a.getAttribute('href')?.replace('#', '') ?? '';
-        a.style.color = href === current ? 'var(--teal-text)' : '';
-        a.style.fontWeight = href === current ? '600' : '';
-      });
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
+    document.querySelectorAll('.lp-rv').forEach((el) => io.observe(el));
+    return () => io.disconnect();
   }, []);
 
-  /* ── Close mobile menu on outside click ── */
+  /* ── Capítulo ativo da história ── */
   useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const handler = (e: MouseEvent) => {
-      const menu = document.getElementById('mobileMenu');
-      const btn = document.querySelector('.nav-hamburger');
-      if (menu && !menu.contains(e.target as Node) && btn && !btn.contains(e.target as Node)) {
-        setMobileMenuOpen(false);
-      }
-    };
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
-  }, [mobileMenuOpen]);
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) setChapter(Number((e.target as HTMLElement).dataset.i)); }), { rootMargin: '-48% 0px -48% 0px' });
+    document.querySelectorAll('.lp-ch').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
 
-  /* ── Smooth scroll util ── */
-  const goTo = (id: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    const el = document.getElementById(id);
-    if (!el) return;
-    const offset = window.innerWidth <= 600 ? 60 : 68;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset - 8, behavior: 'smooth' });
-    setMobileMenuOpen(false);
+  /* ── Inclinação 3D do celular seguindo o mouse ── */
+  const onHeroMove = (e: React.MouseEvent) => {
+    const el = tiltRef.current; if (!el) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    el.style.setProperty('--mx', String(((e.clientX - r.left) / r.width - 0.5) * 2));
+    el.style.setProperty('--my', String(((e.clientY - r.top) / r.height - 0.5) * 2));
   };
 
-  /* ── Marquee chips ── */
-  const mq1 = [
-    ['d','gastei 45 no iFood 🍔'], ['g','✅ Lançado — Alimentação'],
-    ['d','paguei o boleto de internet'], ['g','✅ Conta fixa confirmada'],
-    ['d','comprei no inter 299 reais'], ['g','✅ Fatura maio — R$299'],
-    ['d','qual minha previsão esse mês?'], ['g','📊 Saldo previsto: +R$783'],
-    ['d','recebi meu salário de 4200'], ['g','✅ Receita registrada'],
-  ];
-  const mq2 = [
-    ['d','vou fechar o mês bem?'], ['g','🎯 Projeção: POSITIVO ✓'],
-    ['d','tira foto do meu recibo'], ['g','✅ Registrado em 3 segundos'],
-    ['d','quanto gastei em alimentação?'], ['g','🍽 R$860 em 12 lançamentos'],
-    ['d','cadastra academia smartfit 110'], ['g','📌 Conta fixa adicionada'],
-    ['d','minha fatura do nubank?'], ['g','💳 R$840 · vence dia 22'],
-  ];
+  const goTo = (id: string) => (e: React.MouseEvent) => {
+    e.preventDefault(); setMenu(false);
+    const el = document.getElementById(id); if (!el) return;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' });
+  };
 
-  const faqItems = [
-    { q: 'Como funciona a integração com o Google Agenda?', a: 'O Lyvo se conecta diretamente com o seu Google Agenda. Quando você cadastra um compromisso por mensagem — "reunião amanhã às 14h" — ele é criado automaticamente no seu calendário. Você recebe a notificação no celular como qualquer evento do Google. Os vencimentos das suas contas fixas também podem virar eventos, para você nunca esquecer de pagar.' },
-    { q: `Como funciona o período de ${td} dias grátis?`, a: `Você acessa todos os recursos do Lyvo por ${td} dias sem precisar informar cartão de crédito. Ao final, escolhe o plano que preferir — ou não contrata nada, sem pressão.` },
-    { q: 'Precisa conectar meu WhatsApp?', a: 'Não. O chat do Lyvo é 100% próprio, dentro do site meulyvo.com. A experiência é inspirada no WhatsApp — mas completamente independente. Nenhum acesso ao seu telefone ou aplicativos.' },
-    { q: 'Como o Lyvo sabe em qual fatura lançar a compra?', a: 'Ao cadastrar o cartão, você informa o melhor dia de compra, o limite e a data de vencimento. Com esses dados, o Lyvo identifica automaticamente se a compra vai para a fatura atual ou a próxima — sempre com 100% de precisão.' },
-    { q: 'Posso cancelar a qualquer momento?', a: 'Sim. No plano mensal você cancela quando quiser, sem multa. No plano anual, a cobrança é feita uma vez e você usa por 12 meses. Em ambos, se cancelar nos primeiros 30 dias, reembolsamos 100%.' },
-    { q: 'Funciona no celular sem baixar aplicativo?', a: 'Sim. O Lyvo é um app web — você acessa pelo navegador do celular ou do computador, sem instalar nada. Digite meulyvo.com e está dentro.' },
-    { q: 'A garantia de 30 dias é real?', a: 'Basta mandar uma mensagem em até 30 dias corridos após a compra. Devolvemos cada centavo sem perguntas, sem ligação de retenção, sem formulário complicado. Só uma mensagem — como tudo no Lyvo.' },
+  const chips1 = [['u', 'gastei 45 no ifood'], ['a', '✅ R$ 45 · Alimentação'], ['u', 'paguei a internet'], ['a', '📌 Internet paga. Falta só a luz'], ['u', 'comprei um tênis de 300 em 3x no nubank'], ['a', '💳 3x de R$ 100 · 1ª na fatura de jan'], ['u', 'recebi 4200 de salário'], ['a', '💰 Receita lançada'], ['u', 'dentista sexta 14h'], ['a', '📅 Marcado e no Google Agenda']];
+  const chips2 = [['u', 'como vou fechar o mês?'], ['a', '📊 Vai sobrar + R$ 504'], ['u', 'quanto gastei com mercado?'], ['a', '🛒 R$ 860 em 12 compras'], ['u', 'guardei 400 na viagem'], ['a', '🐷 Viagem: 62%'], ['u', 'qual a fatura do inter?'], ['a', '💳 R$ 840 · vence dia 22'], ['u', '📷 foto do recibo'], ['a', '✅ Lido e lançado']];
+
+  const chapters = [
+    { tag: 'O chat', title: 'Escreveu, lançou.', text: 'Sem formulário, sem 10 campos. Você manda do seu jeito e o Lyvo entende: despesa ou receita, Pix ou cartão, parcelado ou à vista, e até compromisso na agenda.', items: ['Texto, áudio ou foto do comprovante', 'Categoria escolhida sozinha', 'Atualiza tudo no mesmo segundo'], Scene: SceneChat },
+    { tag: 'Cartões', title: 'Compre no dia certo. Pague 40 dias depois.', text: 'O Lyvo conhece o ciclo de cada cartão. Ele mostra o melhor dia de compra e joga cada parcela na fatura certa, então você sabe o valor da próxima fatura antes dela fechar.', items: ['Melhor dia de compra de cada cartão', 'Parcelas distribuídas nas faturas certas', 'Importe a fatura em PDF e tudo entra de uma vez'], Scene: SceneCards },
+    { tag: 'Previsibilidade', title: 'Saiba hoje como o mês vai fechar.', text: 'Cadastre uma vez o que se repete, como o salário. O Lyvo junta com aluguel, contas, fatura e assinaturas e mostra quanto vai sobrar, ou faltar, antes do dia 30.', items: ['Receitas e despesas recorrentes', 'Fatura e assinaturas já descontadas', 'Sem surpresa no fim do mês'], Scene: SceneForecast },
+    { tag: 'Contas fixas', title: 'Nenhuma conta esquecida.', text: 'Aluguel, luz, internet, academia: cadastre uma vez. Todo mês, um toque marca como paga, e o Lyvo te lembra antes de vencer.', items: ['Lembrete antes do vencimento', 'Vê o que falta pagar no mês', 'Vencimentos aparecem na agenda'], Scene: SceneBills },
+    { tag: 'Limites e metas', title: 'Gaste com intenção. Guarde com propósito.', text: 'Defina quanto quer gastar por categoria e o Lyvo avisa quando estiver chegando perto. Crie metas e veja quanto guardar por mês para chegar lá.', items: ['Aviso aos 80% do limite', 'Metas com valor mensal sugerido', 'Guarde pelo próprio chat'], Scene: SceneLimits, Scene2: SceneGoals },
+    { tag: 'Agenda', title: 'Sua vida e seu dinheiro no mesmo lugar.', text: 'Marque compromissos pelo chat e veja tudo junto com os vencimentos das contas, sincronizado com o seu Google Agenda.', items: ['Sincroniza com o Google Agenda', 'Lembretes no celular', 'Vencimentos e compromissos juntos'], Scene: SceneAgenda },
+  ];
+  const ActiveScene = chapters[chapter]?.Scene ?? SceneChat;
+
+  const faq = [
+    { q: `Como funciona o teste de ${td} dias?`, a: `Você cria a conta e usa tudo por ${td} dias, sem cartão de crédito. No fim, escolhe um plano se quiser continuar.` },
+    { q: 'Preciso baixar aplicativo?', a: 'Não. O Lyvo funciona no navegador do celular e do computador. Abra meulyvo.com e pronto. Dá para adicionar à tela inicial e usar como app.' },
+    { q: 'Como o Lyvo sabe em qual fatura entra a compra?', a: 'Quando você cadastra o cartão, informa o melhor dia de compra e o vencimento. Com isso o Lyvo coloca cada compra, e cada parcela, na fatura certa.' },
+    { q: 'Posso importar a fatura do banco?', a: 'Pode. Mande o PDF ou print da fatura ou do extrato. O Lyvo lê, mostra o que encontrou para você revisar e não duplica o que você já tinha lançado.' },
+    { q: 'O Lyvo acessa minha conta do banco?', a: 'Não. O Lyvo não pede senha de banco e não movimenta dinheiro. Você conta o que gastou, por mensagem, foto ou importando a fatura.' },
+    { q: 'Como funciona com o Google Agenda?', a: 'Você conecta sua conta Google uma vez. Compromissos criados pelo chat vão para o seu Google Agenda, e os de lá aparecem no Lyvo.' },
+    { q: 'Posso cancelar quando quiser?', a: 'Sim. No mensal você cancela quando quiser, sem multa. E em qualquer plano, se pedir em até 30 dias da compra, devolvemos 100% do valor.' },
   ];
 
   return (
-    <div>
-      {/* ── TOPBAR ── */}
-      <div className="topbar">
-        <span className="topbar-text-long">⚡ Oferta por tempo limitado — {td} dias grátis +</span>
-        <span>30 dias de garantia total.</span>
-        <div className="topbar-timer">{timerText}</div>
-        <a href="#planos" onClick={goTo('planos')}>Aproveitar →</a>
-      </div>
-
-      {/* ── NAVBAR ── */}
-      <header>
-        <nav>
-          <a href="#" className="logo">
-            <img className="logo-mark" src="/brand/lyvo-icon-128.png" alt="" width={38} height={38} />
-            <span className="logo-word">LYVO<sup>™</sup></span>
+    <div className="lp">
+      {/* ── NAV ── */}
+      <header className={`lp-nav${solid ? ' solid' : ''}`}>
+        <div className="lp-wrap lp-nav-in">
+          <a href="#" className="lp-logo" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <img src="/brand/lyvo-icon-128.png" alt="" />Lyvo
           </a>
-          <ul className="nav-links">
+          <ul className="lp-links">
+            <li><a href="#como-funciona" onClick={goTo('como-funciona')}>Como funciona</a></li>
             <li><a href="#recursos" onClick={goTo('recursos')}>Recursos</a></li>
-            <li><a href="#como-funciona" onClick={goTo('como-funciona')}>Como Funciona</a></li>
-            <li><a href="#depoimentos" onClick={goTo('depoimentos')}>Depoimentos</a></li>
-            <li><a href="#planos" onClick={goTo('planos')}>Preços</a></li>
-            <li><a href="#faq" onClick={goTo('faq')}>FAQ</a></li>
+            <li><a href="#planos" onClick={goTo('planos')}>Planos</a></li>
+            <li><a href="#duvidas" onClick={goTo('duvidas')}>Dúvidas</a></li>
           </ul>
-          <div className="nav-right">
-            <button onClick={openLoginModal} className="btn-entrar">Entrar</button>
-            <a href="#planos" onClick={goTo('planos')} className="btn-comprar">Comprar</a>
-            <button className="nav-hamburger" onClick={() => setMobileMenuOpen(v => !v)} aria-label="Menu">
-              <span /><span /><span />
-            </button>
+          <div className="lp-nav-r">
+            <button className="lp-enter" onClick={openLoginModal}>Entrar</button>
+            <button className="lp-btn lp-btn-main" onClick={openSignUpModal}>Testar grátis</button>
+            <button className="lp-burger" aria-label="Abrir menu" onClick={() => setMenu(true)}><span /><span /><span /></button>
           </div>
-        </nav>
+        </div>
       </header>
 
-      {/* ── MOBILE MENU ── */}
-      <div className={`mobile-menu${mobileMenuOpen ? ' open' : ''}`} id="mobileMenu">
-        <div className="mobile-menu-head">
-          <a href="#" className="logo" onClick={() => setMobileMenuOpen(false)}>
-            <div className="logo-mark" style={{ width: 30, height: 30, background: 'var(--ink)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden' }}>
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="white"><path d="M10 2L4 6v7l6 4 6-4V6L10 2z" /></svg>
-            </div>
-            <span className="logo-word">LYVO<sup>™</sup></span>
-          </a>
-          <button className="mobile-menu-close" onClick={() => setMobileMenuOpen(false)}>✕</button>
+      <div className={`lp-mmenu${menu ? ' open' : ''}`} aria-hidden={!menu}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
+          <span className="lp-logo"><img src="/brand/lyvo-icon-128.png" alt="" />Lyvo</span>
+          <button onClick={() => setMenu(false)} aria-label="Fechar menu" style={{ background: 'rgba(255,255,255,.08)', border: 0, color: '#fff', width: 42, height: 42, borderRadius: 21, fontSize: 18, cursor: 'pointer' }}>✕</button>
         </div>
-        <div className="mobile-menu-links">
-          <a href="#recursos" onClick={goTo('recursos')}>Recursos</a>
-          <a href="#como-funciona" onClick={goTo('como-funciona')}>Como Funciona</a>
-          <a href="#depoimentos" onClick={goTo('depoimentos')}>Depoimentos</a>
-          <a href="#planos" onClick={goTo('planos')}>Preços</a>
-          <a href="#faq" onClick={goTo('faq')}>FAQ</a>
-        </div>
-        <div className="mobile-menu-actions">
-          <button onClick={() => { openSignUpModal(); setMobileMenuOpen(false); }} className="btn-hero-main">Começar — {td} dias grátis</button>
-          <button onClick={() => { openLoginModal(); setMobileMenuOpen(false); }} className="btn-entrar-mobile">Entrar na minha conta</button>
+        <a href="#como-funciona" onClick={goTo('como-funciona')}>Como funciona</a>
+        <a href="#recursos" onClick={goTo('recursos')}>Recursos</a>
+        <a href="#planos" onClick={goTo('planos')}>Planos</a>
+        <a href="#duvidas" onClick={goTo('duvidas')}>Dúvidas</a>
+        <div style={{ marginTop: 'auto', display: 'grid', gap: 12 }}>
+          <button className="lp-btn lp-btn-main" onClick={openSignUpModal}>Testar grátis por {td} dias <Arrow /></button>
+          <button className="lp-btn lp-btn-ghost" onClick={openLoginModal}>Entrar na minha conta</button>
         </div>
       </div>
 
       {/* ── HERO ── */}
-      <section className="hero">
-        <div className="hero-inner">
-          <div className="hero-badge">
-            <div className="hero-badge-pulse" />
-            único app de finanças por chat do Brasil
-          </div>
-          <h1>Você não é<br /><span className="hl-coral">ruim com dinheiro.</span><br />O app anterior<br />é que era <span className="hl">chato demais.</span></h1>
-          <p className="hero-reframe">E você já sabe disso — por isso abandonou todos.</p>
-          <p className="hero-sub">O Lyvo é o único app financeiro que funciona por conversa — como o WhatsApp, mas dentro do próprio site. Registre gastos em 3 segundos. Feche o mês sem angústia.</p>
-          <div className="hero-ctas">
-            <button onClick={openSignUpModal} className="btn-hero-main">
-              Começar Agora — {td} dias grátis
-              <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>
-            </button>
-            <div className="hero-trust">
-              <span>✓ Sem cartão de crédito</span>
-              <span>✓ {td} dias grátis para testar</span>
-              <span>✓ 30 dias de garantia</span>
+      <section className="lp-hero" ref={heroRef} onMouseMove={onHeroMove} onMouseLeave={() => { tiltRef.current?.style.setProperty('--mx', '0'); tiltRef.current?.style.setProperty('--my', '0'); }}>
+        <div className="lp-wrap lp-hero-grid">
+          <div>
+            <div className="lp-pill lp-rv"><b>NOVO</b> Importe a fatura do cartão em PDF</div>
+            <h1 className="lp-rv d1">Você não é ruim com dinheiro. <em>Só faltava um app que conversa.</em></h1>
+            <p className="lp-hero-sub lp-rv d2">Escreva <b>"gastei 45 no mercado"</b> e pronto. O Lyvo lança, coloca na fatura certa, lembra das contas e mostra hoje como o seu mês vai fechar.</p>
+            <div className="lp-hero-ctas lp-rv d3">
+              <button className="lp-btn lp-btn-main" onClick={openSignUpModal}>Testar grátis por {td} dias <Arrow /></button>
+              <a href="#como-funciona" className="lp-btn lp-btn-ghost" onClick={goTo('como-funciona')}>Ver como funciona</a>
             </div>
+            <div className="lp-trust lp-rv d3"><span>Sem cartão de crédito</span><span>Sem baixar nada</span><span>30 dias de garantia</span></div>
           </div>
-          <div className="hero-phone-wrap">
-            <div className="hero-phone">
-              <div className="hero-phone-topbar">
-                <div className="hpt-avatar" style={{ background: '#fff', padding: 4 }}><img src="/brand/lyvo-icon-128.png" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
-                <div>
-                  <div className="hpt-name">Lyvo Assistente 🤖</div>
-                  <div className="hpt-status">ATIVO</div>
-                </div>
-              </div>
-              <div className="hero-chat-bg">
-                <div className="hcm hcm-in">Olá! Sou o Lyvo. Estou pronto para ouvir você ou analisar seus recibos. O que vamos organizar hoje?<div className="hcm-time">19:08</div></div>
-                <div className="hcm hcm-out">gastei 89 reais no mercado no cartão inter<div className="hcm-time">19:09</div></div>
-                <div className="hcm hcm-in">✅ R$89,00 em Alimentação — Inter.<br />Fatura atual: <strong>R$2.655,67</strong><br />Limite livre: R$344,33<div className="hcm-time">19:09</div></div>
-                <div className="hcm hcm-out">como vou fechar o mês?<div className="hcm-time">19:09</div></div>
-                <div className="hcm hcm-in">📊 Projeção de Abril:<br />Receitas: R$4.200 · Saídas: R$3.417<br /><strong>Saldo previsto: +R$783 ✅ POSITIVO</strong><div className="hcm-time">19:09</div></div>
-              </div>
-              <div className="hero-chat-input">
-                <input className="hci-field" type="text" placeholder="Digite ou use áudio/câmera" readOnly />
-                <div className="hci-ico">📷</div>
-                <div className="hci-ico">🎤</div>
-                <div className="hci-send"><svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg></div>
-              </div>
-              <div className="hero-phone-nav">
-                <div className="hpn-item active"><div className="hpn-icon">💬</div>Chat</div>
-                <div className="hpn-item"><div className="hpn-icon">📊</div>Finanças</div>
-                <div className="hpn-item"><div className="hpn-icon">📅</div>Agenda</div>
-                <div className="hpn-item"><div className="hpn-icon">👤</div>Perfil</div>
-              </div>
+          <div className="lp-stage">
+            <div className="lp-stage-tilt" ref={tiltRef}>
+              <div className="lp-device-glow" />
+              <div className="lp-device"><SceneChat /></div>
+              <div className="lp-float lp-f1"><small>Fatura Nubank · jan</small><b>R$ 1.240</b><div style={{ color: '#6B7690' }}>melhor dia de compra: 5</div></div>
+              <div className="lp-float lp-f2"><small>Dezembro vai fechar com</small><b className="g">+ R$ 504</b></div>
+              <div className="lp-float lp-f3"><small>Alimentação</small><b className="o">85%</b> <span style={{ color: '#6B7690' }}>do limite</span></div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── 3 PASSOS ── */}
-      <section className="steps-section" id="recursos">
-        <div className="steps-inner">
-          <div className="steps-eyebrow">Como funciona</div>
-          <div className="steps-title">Em 3 passos você já está no controle</div>
-          <div className="steps-grid">
-            {[
-              { n: '1', t: 'Cadastre-se em 30 segundos', d: `Crie sua conta. Nenhum formulário longo, nenhuma configuração complicada. Pode entrar do celular agora — ${td} dias grátis.` },
-              { n: '2', t: 'Mande uma mensagem', d: 'Texto, áudio ou foto do comprovante. O Lyvo entende e categoriza automaticamente. Três segundos por gasto.' },
-              { n: '3', t: 'Feche o mês no positivo', d: 'Veja a projeção exata antes do dia 30. Sem surpresa na fatura. Sem angústia. Só controle.' },
-            ].map(s => (
-              <div className="step" key={s.n}>
-                <div className="step-num">{s.n}</div>
-                <div className="step-title">{s.t}</div>
-                <div className="step-desc">{s.d}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── DOR vs SOLUÇÃO ── */}
-      <section className="dor-section">
-        <div className="dor-inner">
-          <div className="dor-grid">
-            <div className="dor-card pain">
-              <div className="dor-card-label">😮‍💨 &nbsp;O que você vivia antes</div>
-              <div className="dor-items">
-                {['Abria o app, via 20 campos pra preencher, fechava','Fatura chegava sempre como surpresa','Ficava no negativo sem entender onde o dinheiro foi','Abandonava o app em 2 semanas e se sentia culpado','Medo de olhar o extrato bancário'].map((t, i) => (
-                  <div className="dor-item" key={i}><div className="dor-icon x">✗</div>{t}</div>
-                ))}
-              </div>
-            </div>
-            <div className="dor-card gain">
-              <div className="dor-card-label">✦ &nbsp;O que o Lyvo faz por você</div>
-              <div className="dor-items">
-                {['Registra qualquer gasto em 3 segundos por mensagem','Você sabe o valor da fatura antes de fechar o mês','Projeção de saldo atualizada em tempo real','Interface que você não abandona porque não dá trabalho','Clareza financeira todos os dias'].map((t, i) => (
-                  <div className="dor-item" key={i}><div className="dor-icon ok">✓</div>{t}</div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── REFRAME ── */}
-      <section className="shame-section">
-        <h2>Você nunca foi ruim com dinheiro.<br />Você só nunca teve<br />o app certo.</h2>
-        <p>Disciplina financeira não é falta de vontade — é falta de ferramenta. O Lyvo não exige que você mude. Ele se adapta à forma como você já vive.</p>
-      </section>
-
-      {/* ── STAKES ── */}
-      <section className="stakes-section">
-        <div className="stakes-inner">
-          <span className="section-eyebrow" style={{ display: 'block' }}>O custo real de não controlar</span>
-          <div className="section-title" style={{ maxWidth: 620 }}>O que a desorganização<br />financeira custa por mês</div>
-          <div className="stakes-grid">
-            {[
-              { v: 'R$380', l: 'Gastos invisíveis', d: 'Média mensal de compras duplicadas, assinaturas esquecidas e taxas evitáveis que passam despercebidas sem controle ativo.' },
-              { v: 'R$620', l: 'Juros de fatura', d: 'Quem não tem previsão da fatura paga o mínimo por desconhecimento. Juros do cartão chegam a 400% ao ano.' },
-              { v: 'R$1.000', l: 'Total evitável por mês', d: 'Com controle real, a maioria das pessoas identifica e elimina esse vazamento nos primeiros 30 dias de uso.' },
-            ].map(s => (
-              <div className="stake-card" key={s.l}>
-                <div className="stake-val">{s.v}</div>
-                <div className="stake-label">{s.l}</div>
-                <div className="stake-desc">{s.d}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURE 1: CHAT ── */}
-      <section className="feat-section dark-bg" id="como-funciona">
-        <div className="feat-inner">
-          <div className="feat-copy">
-            <div className="feat-tag dark">Chat Inteligente</div>
-            <h3 className="feat-h3 on-dark">Fale com o Lyvo.<br />Ele cuida do resto.</h3>
-            <p className="feat-p on-dark">Nada de clicar em 10 campos para registrar um gasto. Manda uma mensagem — o Lyvo categoriza, lança no cartão certo e atualiza a previsão do mês no mesmo segundo.</p>
-            <div className="feat-list">
-              {['Texto, áudio ou foto do comprovante','Chat próprio dentro do app — sem WhatsApp','Categorização automática em tempo real','Funciona no celular pelo navegador, sem baixar nada'].map((t, i) => (
-                <div className="feat-li on-dark" key={i}>
-                  <div className="feat-check teal"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="2,6 5,9 10,3" /></svg></div>{t}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="app-frame">
-            <div className="s-chat">
-              <div className="s-chat-top"><div className="sct-name">Lyvo Assistente 🤖</div><div className="sct-status">ATIVO</div></div>
-              <div className="s-actions">
-                <div className="s-act red"><span>↙</span>DESPESA</div>
-                <div className="s-act green"><span>↗</span>RECEITA</div>
-                <div className="s-act blue"><span>📅</span>EVENTO</div>
-              </div>
-              <div className="s-body">
-                <div className="sm sm-out">gastei 89 no mercado no cartão inter<div className="sm-t">19:08</div></div>
-                <div className="sm sm-in">✅ R$89,00 em Alimentação — Inter.<br />Fatura atual: <strong>R$2.655,67</strong><br />Limite livre: R$344,33<div className="sm-t">19:08</div></div>
-                <div className="sm sm-out">paguei o boleto de internet de 200<div className="sm-t">19:09</div></div>
-                <div className="sm sm-in">📌 Conta fixa <strong>Internet</strong> confirmada ✓<br />R$200,00 baixado do fluxo geral.<div className="sm-t">19:09</div></div>
-                <div className="sm sm-out">como tô no mês?<div className="sm-t">19:10</div></div>
-                <div className="sm sm-in">📊 Abril — projeção <strong>POSITIVO</strong><br />Receita: R$4.200 · Saída: R$3.417<br />Saldo previsto: <strong>+R$783</strong> ✅<div className="sm-t">19:10</div></div>
-              </div>
-              <div className="s-input">
-                <input className="si-field" type="text" placeholder="Digite ou use áudio/câmera" readOnly />
-                <div className="si-btn">📷</div>
-                <div className="si-btn">🎤</div>
-                <div className="si-btn si-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURE 2: CARTÃO ── */}
-      <section className="feat-section cream-bg">
-        <div className="feat-inner flip">
-          <div className="feat-copy">
-            <div className="feat-tag light">Cartão de Crédito</div>
-            <h3 className="feat-h3 on-light">Nunca mais tome<br />susto na fatura.</h3>
-            <p className="feat-p on-light">O Lyvo aprende o ciclo de cada cartão: melhor dia de compra, limite e vencimento. Cada compra é identificada para a fatura certa — e você sabe ao centavo quanto vai chegar antes de fechar o mês.</p>
-            <div className="feat-list">
-              {['Cadastre quantos cartões quiser','Melhor dia de compra definido por você','Limite disponível atualizado após cada compra','Após o pagamento, entra no fluxo geral automaticamente'].map((t, i) => (
-                <div className="feat-li on-light" key={i}>
-                  <div className="feat-check ink"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="2,6 5,9 10,3" /></svg></div>{t}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="app-frame on-cream">
-            <div className="s-card-bg">
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ fontFamily: 'var(--display)', fontSize: 20, fontWeight: 900, color: 'var(--ink)' }}>Financeiro</div>
-                <div style={{ fontSize: 12, color: 'var(--text3)' }}>Controle sua saúde financeira</div>
-                <div className="sf-month"><span style={{ color: 'var(--text3)' }}>‹</span>&nbsp;Abril De 2026&nbsp;<span style={{ color: 'var(--text3)' }}>›</span></div>
-              </div>
-              <div className="s-card-head">
-                <h4>🪪 Meus Cartões</h4>
-                <div className="s-card-novo">+ Novo</div>
-              </div>
-              <div className="card-strip">
-                <div className="card-strip-accent cs-inter" />
-                <div className="cs-info">
-                  <div className="cs-name">Inter</div>
-                  <div className="cs-best">MELHOR COMPRA: DIA 8</div>
-                  <div className="cs-flabel">FATURA ATUAL</div>
-                  <div className="cs-fval">R$ 2.566,67</div>
-                  <div className="cs-limit-row"><span>Limite</span><span className="cs-limit-free">R$ 433,33 livres</span></div>
-                  <div className="cs-bar"><div className="cs-bar-fill" style={{ width: '86%', background: '#F97316' }} /></div>
-                </div>
-              </div>
-              <div className="card-strip">
-                <div className="card-strip-accent cs-nu" />
-                <div className="cs-info">
-                  <div className="cs-name">Nubank</div>
-                  <div className="cs-best">MELHOR COMPRA: DIA 15</div>
-                  <div className="cs-flabel">FATURA ATUAL</div>
-                  <div className="cs-fval">R$ 840,00</div>
-                  <div className="cs-limit-row"><span>Limite</span><span className="cs-limit-free">R$ 2.160,00 livres</span></div>
-                  <div className="cs-bar"><div className="cs-bar-fill" style={{ width: '28%', background: '#820AD1' }} /></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURE GOOGLE AGENDA ── */}
-      <section className="feat-section dark-bg">
-        <div className="feat-inner">
-          <div className="feat-copy">
-            <div className="feat-tag dark" style={{ background: 'rgba(66,133,244,.15)', color: '#93C5FD' }}>🗓 Google Agenda</div>
-            <h3 className="feat-h3 on-dark">Seus compromissos e<br />finanças no mesmo lugar.<br /><span className="hl">Com notificação real.</span></h3>
-            <p className="feat-p on-dark">O Lyvo se integra diretamente com o Google Agenda. Cadastre um compromisso numa mensagem — ele aparece no seu calendário. E você recebe notificação no celular antes de acontecer.</p>
-            <div className="feat-list">
-              {['Sincronização automática com seu Google Agenda','Notificação no celular antes de cada compromisso','Cadastro por conversa: "reunião amanhã às 14h com João"','Vencimentos de contas fixas também viram eventos no calendário'].map((t, i) => (
-                <div className="feat-li on-dark" key={i}>
-                  <div className="feat-check teal"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="2,6 5,9 10,3" /></svg></div>{t}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="app-frame" style={{ background: '#1E293B' }}>
-            <div style={{ background: '#1E293B', padding: '16px 18px', borderBottom: '1px solid rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 28, height: 28, borderRadius: 6, background: 'linear-gradient(135deg,#4285F4,#34A853)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>📅</div>
-                <div>
-                  <div style={{ fontFamily: 'var(--display)', fontSize: 13, fontWeight: 800, color: '#fff' }}>Google Agenda</div>
-                  <div style={{ fontSize: 10, color: 'var(--teal)', fontWeight: 600 }}>● Sincronizado com Lyvo</div>
-                </div>
-              </div>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,.35)', fontWeight: 600 }}>Abril 2026</div>
-            </div>
-            <div style={{ background: '#132038', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,.06)' }}>
-              <div style={{ background: 'rgba(66,133,244,.12)', border: '1px solid rgba(66,133,244,.25)', borderRadius: 12, padding: '10px 14px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg,#4285F4,#34A853)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, flexShrink: 0 }}>🔔</div>
-                <div>
-                  <div style={{ fontFamily: 'var(--display)', fontSize: 12, fontWeight: 800, color: '#93C5FD' }}>Lembrete em 15 minutos</div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,.6)', marginTop: 2 }}>Consulta médica — Dr. Carlos · 14:00</div>
-                </div>
-              </div>
-            </div>
-            <div style={{ background: '#0D1A2D', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,.3)', letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 4 }}>Hoje — Terça, 14 de Abril</div>
-              {[
-                { time: '09:00', title: 'Reunião de projeto', sub: 'Google Meet · 1h', color: '#4285F4', textColor: '#93C5FD' },
-                { time: '12:00 — Vencimento', title: '💳 Fatura Inter — R$ 2.566', sub: 'Criado automaticamente pelo Lyvo', color: 'var(--coral)', textColor: '#FCA5A5' },
-                { time: '14:00', title: 'Consulta médica — Dr. Carlos', sub: 'Clínica Centro · 🔔 Lembrete ativo', color: '#34A853', textColor: '#86EFAC' },
-                { time: '18:30', title: 'Pilates — Studio Flex', sub: 'Recorrente toda terça e quinta', color: 'var(--teal)', textColor: 'var(--teal)' },
-              ].map(ev => (
-                <div key={ev.time} style={{ background: '#1E293B', borderRadius: 10, padding: '10px 12px', borderLeft: `3px solid ${ev.color}` }}>
-                  <div style={{ fontSize: 11, color: ev.textColor, fontWeight: 700, marginBottom: 2 }}>{ev.time}</div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{ev.title}</div>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,.4)' }}>{ev.sub}</div>
-                </div>
-              ))}
-              <div style={{ marginTop: 4, background: '#132038', border: '1px solid rgba(255,255,255,.06)', borderRadius: 10, padding: '10px 12px' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,.3)', fontWeight: 600, marginBottom: 5, letterSpacing: '.05em' }}>ADICIONADO VIA LYVO CHAT</div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  <div style={{ background: '#D9F7D0', borderRadius: 8, padding: '6px 10px', fontSize: 12, color: 'var(--text)', alignSelf: 'flex-end' }}>
-                    reunião com João sexta às 10h<div style={{ fontSize: 9, color: 'var(--text3)', marginTop: 1, textAlign: 'right' }}>19:22</div>
-                  </div>
-                </div>
-                <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
-                  <div style={{ background: '#fff', borderRadius: 8, padding: '6px 10px', fontSize: 12, color: 'var(--text)' }}>
-                    📅 Adicionado ao Google Agenda!<br /><span style={{ fontWeight: 700 }}>Sexta, 18 Abr · 10:00</span> — Reunião com João
-                    <div style={{ fontSize: 9, color: 'var(--text3)', marginTop: 1, textAlign: 'right' }}>19:22</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURE 3: PREVISIBILIDADE ── */}
-      <section className="feat-section cream-bg">
-        <div className="feat-inner flip">
-          <div className="feat-copy">
-            <div className="feat-tag light">Previsibilidade</div>
-            <h3 className="feat-h3 on-light">Sabe como vai fechar<br />o mês antes do dia 30.</h3>
-            <p className="feat-p on-light">O Lyvo soma tudo: receitas previstas, despesas pagas, contas fixas pendentes e faturas a vencer. Te dá um número exato. POSITIVO ou CRÍTICO — sem chute, sem surpresa.</p>
-            <div className="feat-list">
-              {['PIX, Dinheiro e Cartão separados e rastreados','Receitas e despesas pagas vs. pendentes','Projeção de saldo atualizada em tempo real','Alerta CRÍTICO quando os gastos passam da receita'].map((t, i) => (
-                <div className="feat-li on-light" key={i}>
-                  <div className="feat-check ink"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="2,6 5,9 10,3" /></svg></div>{t}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="app-frame on-cream">
-            <div className="s-fin">
-              <div className="sf-head"><h4>Financeiro</h4><p>Controle sua saúde financeira</p><div className="sf-month"><span style={{ color: 'var(--text3)' }}>‹</span>&nbsp;Abril De 2026&nbsp;<span style={{ color: 'var(--text3)' }}>›</span></div></div>
-              <div className="sf-cards">
-                <div className="sf-c g"><div className="sf-cl">Receitas (mês)</div><div className="sf-cv">R$ 4.200,00</div></div>
-                <div className="sf-c r"><div className="sf-cl">Despesas (mês)</div><div className="sf-cv">R$ 3.416,67</div></div>
-                <div className="sf-c b"><div className="sf-cl">Saldo Acumulado</div><div className="sf-cv">R$ 783,33</div></div>
-              </div>
-              <div className="previs">
-                <div className="previs-top">
-                  <div className="previs-name">📈 Previsibilidade</div>
-                  <div className="previs-tag pt-pos">POSITIVO</div>
-                </div>
-                <div className="previs-lbl">PROJEÇÃO DE SALDO</div>
-                <div className="previs-val">R$ 783,33</div>
-                <div className="previs-row">
-                  <div className="pm green"><div className="pm-l">Prev. Receita</div><div className="pm-v">+R$ 4.200</div></div>
-                  <div className="pm red"><div className="pm-l">Prev. Saída</div><div className="pm-v">-R$ 3.417</div></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURE 4: CONTAS FIXAS ── */}
-      <section className="feat-section dark-bg">
-        <div className="feat-inner">
-          <div className="feat-copy">
-            <div className="feat-tag dark">Contas Fixas</div>
-            <h3 className="feat-h3 on-dark">Suas contas fixas<br />já te esperam<br />todo mês.</h3>
-            <p className="feat-p on-dark">Cadastre uma vez. O Lyvo relança automaticamente todo mês. Você só confirma o pagamento quando fizer — sem redigitar, sem esquecer, sem susto no saldo.</p>
-            <div className="feat-list">
-              {['Internet, aluguel, academia, streaming...','Status "ABERTO" até você confirmar','Aviso no dia do vencimento','Tudo já entra na projeção do mês automaticamente'].map((t, i) => (
-                <div className="feat-li on-dark" key={i}>
-                  <div className="feat-check teal"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="2,6 5,9 10,3" /></svg></div>{t}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="app-frame">
-            <div className="s-cf-bg">
-              <div className="s-cf-head">
-                <h4>🪪 Contas Fixas</h4>
-                <div className="s-cf-add">+ Adicionar</div>
-              </div>
-              {[{ n: 'Internet', m: 'Vence Dia 3 · R$ 200,00' },{ n: 'Água', m: 'Vence Dia 5 · R$ 100,00' },{ n: 'Inglês', m: 'Vence Dia 8 · R$ 350,00' },{ n: 'Condomínio', m: 'Vence Dia 12 · R$ 400,00' }].map(cf => (
-                <div className="cf-row" key={cf.n}>
-                  <div className="cf-icons-g"><div className="cf-ico-btn">🗑</div><div className="cf-ico-btn">✏</div></div>
-                  <div className="cf-info-g"><div className="cf-name-g">{cf.n}</div><div className="cf-meta-g">{cf.m}</div></div>
-                  <div className="cf-right-g"><div className="cf-status-g">ABERTO</div><div className="cf-toggle-g" /></div>
-                </div>
-              ))}
-              <div style={{ textAlign: 'center', padding: '14px 0 4px', fontFamily: 'var(--display)', fontSize: 12, fontWeight: 800, color: 'var(--text2)', letterSpacing: '.06em' }}>VER MAIS</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── MARQUEE ── */}
-      <section className="marquee-wrap">
-        <div className="mq-label">O que os usuários mandam pro Lyvo</div>
-        {[mq1, mq2].map((chips, row) => (
-          <div className="mq-row" key={row}>
-            <div className={`mq-track${row === 1 ? ' rev' : ''}`}>
-              {[...chips, ...chips].map(([cls, txt], i) => (
-                <div className={`mq-chip ${cls}`} key={i}>{txt}</div>
-              ))}
-            </div>
+      {/* ── FRASES ── */}
+      <div className="lp-marq" aria-hidden="true"><div className="lp-marq-in">
+        {[chips1, chips2].map((row, k) => (
+          <div className={`lp-marq-row${k ? ' rev' : ''}`} key={k}>
+            {[...row, ...row].map(([c, t], i) => <span className={`lp-chip ${c}`} key={i}>{t}</span>)}
           </div>
         ))}
+      </div></div>
+
+      {/* ── COMO FUNCIONA (celular fixo) ── */}
+      <section className="lp-sec" id="como-funciona" style={{ paddingBottom: 40 }}>
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Como funciona</span>
+            <h2 className="lp-h2">Tudo o que um assessor faria.<br />Só que dentro de uma conversa.</h2>
+          </div>
+          <div className="lp-story">
+            <div>
+              {chapters.map((c, i) => (
+                <div className={`lp-ch${chapter === i ? ' on' : ''}`} data-i={i} key={c.tag}>
+                  <div className="lp-ch-num">0{i + 1} · {c.tag.toUpperCase()}</div>
+                  <h3>{c.title}</h3>
+                  <p>{c.text}</p>
+                  <ul>{c.items.map((t) => <li key={t}>{t}</li>)}</ul>
+                  <LazyScene Scene={c.Scene} className="lp-ch-phone" />
+                  {c.Scene2 && <LazyScene Scene={c.Scene2} className="lp-ch-phone" />}
+                </div>
+              ))}
+            </div>
+            <div className="lp-story-sticky">
+              <div className="lp-story-phone">
+                <div key={chapter} className="lp-scene-in"><ActiveScene /></div>
+                <div className="lp-story-dots">{chapters.map((_, i) => <i key={i} className={chapter === i ? 'on' : ''} />)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/* ── 6 RECURSOS ── */}
-      <section style={{ padding: '80px 24px', background: 'var(--white)' }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto' }}>
-          <div className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>Recursos que Fazem a Diferença</div>
-          <div className="section-title" style={{ textAlign: 'center', marginBottom: 48 }}>Tudo o que você precisa para<br />organizar sua vida financeira</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 20 }}>
+      {/* ── VIDA REAL ── */}
+      <section className="lp-sec cream">
+        <div className="lp-wrap lp-human">
+          <div className="lp-photo lp-rv">
+            <img src={photo(PH.mulher, 1000)} alt="Mulher usando o celular" loading="lazy" />
+            <div className="lp-float n1"><small>Agora há pouco</small>✅ R$ 38 · Almoço · Pix</div>
+            <div className="lp-float n2"><small>Lembrete</small>💡 Luz vence amanhã</div>
+            <div className="lp-float n3"><small>Este mês</small><b className="g">+ R$ 504</b></div>
+          </div>
+          <div>
+            <span className="lp-eyebrow lp-rv"><i />Feito para a vida real</span>
+            <h2 className="lp-h2 lp-rv d1">Sua vida não tem tempo para planilha.</h2>
+            <p className="lp-lead lp-rv d2">Entre o trabalho, o mercado e a conta de luz, ninguém para para preencher formulário. Por isso todo app de finanças acaba abandonado em duas semanas. O Lyvo foi feito ao contrário: você fala, ele organiza.</p>
+            <div className="lp-quote lp-rv d3"><b>Leva 5 segundos.</b> É o tempo de mandar uma mensagem. É por isso que dá para manter o hábito, mês após mês.</div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── SITUAÇÕES ── */}
+      <section className="lp-sec">
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Do jeito que você já fala</span>
+            <h2 className="lp-h2">Situações do dia a dia.<br />O Lyvo resolve cada uma.</h2>
+          </div>
+          <div className="lp-sits">
             {[
-              { bg: '#EFF6FF', icon: '💬', title: 'Chat Inteligente', desc: 'Converse naturalmente: "gastei 50 reais hoje" e pronto. O sistema entende e organiza automaticamente.' },
-              { bg: 'var(--green-light,#E6FAF7)', icon: '📊', title: 'Relatórios Visuais', desc: 'Gráficos fáceis de entender que mostram onde vai seu dinheiro e como está sua evolução.' },
-              { bg: 'GOOGLE', icon: '📅', title: 'Google Agenda', desc: 'Sincronizado com seu Google Agenda. Cadastre compromissos por mensagem e receba notificação no celular antes de acontecer.', badge: true },
-              { bg: '#FFFBEB', icon: '⚡', title: 'Tempo Real', desc: 'Tudo é salvo instantaneamente. Sem perder dados, sem sincronização complicada. Funciona offline e online.' },
-              { bg: '#E6FAF7', icon: '🔒', title: 'Dados Seguros', desc: 'Seus dados são armazenados com criptografia. Privacidade total e controle completo sobre suas informações.' },
-              { bg: '#FEF2F2', icon: '👨‍👩‍👧', title: 'Para Toda Família', desc: 'Interface simples que qualquer pessoa consegue usar. Desde adolescentes até pessoas mais experientes.' },
-            ].map(f => (
-              <div key={f.title} style={{ padding: 24, border: f.badge ? '2px solid rgba(66,133,244,.25)' : '1px solid var(--border)', borderRadius: 'var(--r)', background: f.badge ? '#F0F7FF' : 'var(--white)' }}>
-                <div style={{ width: 44, height: 44, background: f.badge ? 'linear-gradient(135deg,#4285F4,#34A853)' : f.bg, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14, fontSize: 22 }}>{f.icon}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)' }}>{f.title}</div>
-                  {f.badge && <div style={{ background: '#DBEAFE', color: '#1D4ED8', fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 'var(--pill)', letterSpacing: '.04em' }}>INTEGRADO</div>}
+              { img: PH.bh, tag: 'Pix', t: 'Pix pra cá, Pix pra lá', u: 'paguei 38 no almoço no pix', a: '✅ R$ 38 · Alimentação · Pix', r: 'No fim do mês você sabe para onde foi cada Pix.' },
+              { img: PH.homem, tag: 'Cartão', t: 'A fatura que sempre assusta', u: 'comprei 600 de mercado no nubank em 2x', a: '💳 2x de R$ 300 · 1ª na fatura de jan', r: 'Você vê a próxima fatura se formando antes dela chegar.' },
+              { img: PH.casal, tag: 'Casa', t: 'As contas da casa no automático', u: 'paguei a luz', a: '📌 Luz paga. Falta só a internet (R$ 100)', r: 'Nenhuma conta esquecida, nenhum juro por atraso.' },
+              { img: PH.cafe, tag: 'Metas', t: 'Juntando para a viagem', u: 'guardei 400 na viagem', a: '🐷 Viagem: 62%. Mais R$ 380/mês e você chega em julho', r: 'Seu objetivo vira um número por mês.' },
+            ].map((s, i) => (
+              <article className={`lp-sit lp-rv d${i % 4}`} key={s.t}>
+                <img src={photo(s.img, 700)} alt="" loading="lazy" />
+                <div className="lp-sit-body">
+                  <div className="lp-sit-tag">{s.tag}</div>
+                  <h3>{s.t}</h3>
+                  <div className="lp-bub u">{s.u}</div>
+                  <div className="lp-bub a">{s.a}</div>
+                  <p>{s.r}</p>
                 </div>
-                <div style={{ fontSize: 14, color: 'var(--text3)', lineHeight: 1.6 }}>{f.desc}</div>
-              </div>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── DEPOIMENTOS ── */}
-      <section className="dep-section" id="depoimentos">
-        <span className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>Depoimentos</span>
-        <div className="section-title" style={{ textAlign: 'center' }}>Quem usou, não voltou<br />para planilha.</div>
-        <div style={{ height: 48 }} />
-        <div className="dep-grid">
-          {[
-            { ini: 'CM', cls: 'da-1', name: 'Carla Mendes', role: 'Professora, 34 anos · São Paulo', txt: 'Tentei Organizze, Mobills e até planilha do Excel. Abandonei todos em 2 semanas. Com o Lyvo são 47 dias e ainda estou usando todos os dias.', hl: '🔑  "O segredo é não ter formulário. É só mandar mensagem."' },
-            { ini: 'RS', cls: 'da-2', name: 'Rafael Sousa', role: 'Autônomo, 28 anos · Belo Horizonte', txt: 'Minha fatura do cartão sempre chegava como surpresa. Agora eu sei o valor exato antes de fechar. Mês passado economizei R$340 só porque vi o estouro antes de acontecer.', hl: '💳  "Não tomo mais susto na fatura. Ponto final."' },
-            { ini: 'JO', cls: 'da-3', name: 'Juliana Oliveira', role: 'Empreendedora, 41 anos · Rio de Janeiro', txt: 'O que mais me impressionou: mandei uma foto do recibo do restaurante e ele registrou sozinho, com categoria e tudo. Levei literalmente 3 segundos. Isso é diferente de tudo.', hl: '📷  "Foto do recibo e pronto. Que diferença."' },
-          ].map(d => (
-            <div className="dep-card" key={d.name}>
-              <div className="dep-stars">★★★★★</div>
-              <div className="dep-text">{d.txt}</div>
-              <div className="dep-author">
-                <div className={`dep-avatar ${d.cls}`}>{d.ini}</div>
-                <div><div className="dep-name">{d.name}</div><div className="dep-role">{d.role}</div></div>
-              </div>
-              <div className="dep-highlight">{d.hl}</div>
+      {/* ── RECURSOS (bento) ── */}
+      <section className="lp-sec cream" id="recursos">
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Recursos</span>
+            <h2 className="lp-h2">Os detalhes que fazem você não largar.</h2>
+          </div>
+          <div className="lp-bento">
+            <div className="lp-tile w4 ink lp-rv">
+              <h3>Importe a fatura em PDF</h3>
+              <p>Mande o PDF ou o print da fatura ou do extrato. O Lyvo lê tudo, você revisa e confirma. Mandou duas vezes? Ele não duplica.</p>
+              <div className="vis lp-pdf"><div className="doc" /><div className="arrow" /><div className="rows"><span /><span style={{ width: '80%' }} /><span style={{ width: '90%' }} /><span style={{ width: '60%' }} /></div></div>
             </div>
-          ))}
+            <div className="lp-tile w2 teal lp-rv d1">
+              <h3>Áudio e foto</h3>
+              <p>Sem tempo de digitar? Mande um áudio ou a foto do comprovante.</p>
+              <div className="vis" style={{ fontSize: 44 }}>🎙️ 📷</div>
+            </div>
+            <div className="lp-tile w2 lp-rv">
+              <h3>Modo discreto</h3>
+              <p>Um toque no olhinho esconde os valores.</p>
+              <div className="vis lp-eye">R$ <i>4.000</i></div>
+            </div>
+            <div className="lp-tile w2 lp-rv d1">
+              <h3>Google Agenda</h3>
+              <p>Compromissos e vencimentos sincronizados.</p>
+              <div className="vis lp-gcal"><span style={{ background: '#DBEAFE', color: '#1E40AF' }}>09:00 Reunião</span><span style={{ background: '#D1FAE5', color: '#065F46' }}>18:30 Pilates</span><span style={{ background: '#FFEDD5', color: '#9A3412' }}>Vence: Aluguel</span></div>
+            </div>
+            <div className="lp-tile w2 lp-rv d2">
+              <h3>Seu ano em uma tela</h3>
+              <p>Quanto entrou e saiu em cada mês, e para onde foi. Baixe em planilha.</p>
+              <div className="vis lp-yr">{[40, 62, 48, 70, 55, 80, 66, 90, 72, 60, 84, 76].map((h, i) => <span key={i} style={{ height: `${h}%`, animationDelay: `${i * 60}ms` }} />)}</div>
+            </div>
+            <div className="lp-tile w3 lp-rv">
+              <h3>Assinaturas sem susto</h3>
+              <p>Netflix, Spotify, academia: entram sozinhas todo mês, na fatura certa, e já contam na previsão.</p>
+              <div className="vis" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{['🎬 Netflix', '🎧 Spotify', '🏋️ Academia', '☁️ iCloud'].map((t) => <span key={t} style={{ fontSize: 13, fontWeight: 600, padding: '8px 12px', borderRadius: 12, background: 'var(--cream2)' }}>{t}</span>)}</div>
+            </div>
+            <div className="lp-tile w3 lp-rv d1">
+              <h3>Seus dados, só seus</h3>
+              <p>O Lyvo não pede senha de banco e não movimenta dinheiro. Seus lançamentos ficam protegidos na sua conta.</p>
+              <div className="vis" style={{ fontSize: 40 }}>🔒</div>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* ── COMPARATIVO ── */}
-      <section className="compare-section">
-        <div className="compare-inner">
-          <span className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>Comparativo</span>
-          <div className="section-title" style={{ textAlign: 'center', fontSize: 'clamp(24px,3vw,38px)' as any }}>O Lyvo contra<br />tudo que você já tentou</div>
-          <table className="cmp">
-            <thead>
-              <tr><th>Funcionalidade</th><th>Apps comuns</th><th className="cmp-lyvo">LYVO™</th></tr>
-            </thead>
-            <tbody>
-              {[
-                ['Registrar por mensagem de texto', false, true],
-                ['Registrar por áudio ou foto', false, true],
-                ['Fatura prevista automaticamente', false, true],
-                ['PIX / Dinheiro / Cartão separados', false, true],
-                ['Contas fixas relançadas todo mês', false, true],
-                ['Projeção de fechamento do mês', 'parcial', '100%'],
-                ['Sincronização com Google Agenda', false, true],
-                ['Notificação de compromissos no celular', false, true],
-                ['Agenda integrada com finanças', false, true],
-              ].map(([feat, others, lyvo]) => (
-                <tr key={feat as string}>
-                  <td>{feat as string}</td>
-                  <td>{others === false ? <span className="cx">✗</span> : <span className="cm">{others as string}</span>}</td>
-                  <td className="cmp-lyvo">{lyvo === true ? <span className="ck">✓</span> : <span className="ck">{lyvo as string}</span>}</td>
-                </tr>
-              ))}
-              <tr>
-                <td>Tempo para registrar um gasto</td>
-                <td style={{ color: 'var(--text3)' }}>45–90 segundos</td>
-                <td className="cmp-lyvo" style={{ fontFamily: 'var(--display)', fontWeight: 800, color: 'var(--teal-text)' }}>3–5 segundos</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* ── NÚMEROS ── */}
-      <section className="num-section">
-        <span className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>Resultados</span>
-        <div className="section-title" style={{ textAlign: 'center', fontSize: 'clamp(26px,3.5vw,42px)' as any }}>Números que comprovam</div>
-        <div className="num-grid">
-          {[{ v: '3s', l: 'para registrar qualquer gasto via chat' },{ v: '100%', l: 'previsibilidade no fechamento do mês' },{ v: '∞', l: 'cartões cadastrados sem custo no Pro' },{ v: '0', l: 'formulários para preencher em qualquer momento' }].map(n => (
-            <div className="num-card" key={n.v}><div className="num-val">{n.v}</div><div className="num-label">{n.l}</div></div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── GARANTIA ── */}
-      <section className="garantia-section">
-        <div className="garantia-inner">
-          <div className="garantia-badge">30 DIAS<br />GARANTIA<br />TOTAL</div>
-          <h2>Risco zero.<br /><span>Você tem 30 dias.</span></h2>
-          <p>Se em 30 dias você não sentir que o Lyvo mudou sua relação com o dinheiro, devolvemos cada centavo — sem perguntas, sem ligação de retenção, sem formulário de cancelamento complicado.</p>
-          <p>Basta mandar uma mensagem. Como tudo no Lyvo.</p>
-          <div className="garantia-legal">* Válido para todos os planos pagos · 30 dias corridos a partir da compra</div>
-        </div>
-      </section>
-
-      {/* ── PRICING ── */}
-      <section className="pricing-section" id="planos">
-        <div className="pricing-intro">
-          <span className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>Planos</span>
-          <div className="section-title" style={{ textAlign: 'center', fontSize: 'clamp(26px,3.5vw,42px)' as any }}>Simples assim.<br />Sem pegadinha.</div>
-        </div>
-        <div className="pricing-value-anchor">
-          <div className="pva-icon">🧮</div>
-          <div className="pva-text">A desorganização financeira custa em média <strong>R$1.000 por mês</strong> em gastos evitáveis e juros de cartão. O Lyvo custa <strong>R${money(annualMonth)}/mês</strong>. Ou seja: você gasta R${aInt} para não perder R$1.000.</div>
-        </div>
-        <div className="pricing-grid">
-          <div className="plan feat">
-            <div className="plan-star">Melhor custo-benefício</div>
-            <div className="plan-name">Plano Anual</div>
-            <div className="plan-p-row"><span className="plan-cur">R$</span><span className="plan-price">{aInt}</span><span className="plan-dec">,{aDec}</span></div>
-            <div className="plan-period">/mês — cobrado anualmente</div>
-            <div className="plan-economy">R$ {money(annual?.price ?? 149.9)} por ano · Economia de {economy}% frente ao mensal</div>
-            <div style={{ fontSize: 13, color: 'var(--text3)', marginBottom: 24 }}>Pix ou cartão · {billing.trialDays ?? 3} dias grátis para testar</div>
-            <div className="plan-features">
-              {['Chat inteligente completo (texto, áudio, foto)','Cartões de crédito ilimitados','Contas fixas ilimitadas','Agenda + Google integrado','Relatórios e gráficos','Suporte prioritário','30 dias de garantia total'].map(f => (
-                <div className="pf" key={f}><span className="pf-check">✓</span>{f}</div>
-              ))}
-            </div>
-            <a href="#planos" onClick={buyPlan(annual?.id || 'annual')} className="plan-cta plan-cta-solid">Aproveitar Desconto Anual →</a>
-            <div className="plan-note">* R$ {money(annual?.price ?? 149.9)} cobrado uma vez por ano</div>
+      <section className="lp-sec">
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Comparativo</span>
+            <h2 className="lp-h2">Por que agora vai dar certo.</h2>
           </div>
-          <div className="plan">
-            <div className="plan-name">Plano Mensal</div>
-            <div className="plan-p-row"><span className="plan-cur">R$</span><span className="plan-price">{mInt}</span><span className="plan-dec">,{mDec}</span></div>
-            <div className="plan-period">/mês — sem fidelidade</div>
-            <div style={{ fontSize: 13, color: 'var(--text3)', marginBottom: 24 }}>Cancele quando quiser, sem burocracia</div>
-            <div className="plan-features">
-              {['Chat inteligente (texto)','Controle financeiro completo','Agenda integrada','Relatórios e gráficos','30 dias de garantia total'].map(f => (
-                <div className="pf" key={f}><span className="pf-check">✓</span>{f}</div>
-              ))}
-            </div>
-            <a href="#planos" onClick={buyPlan(monthly?.id || 'monthly')} className="plan-cta plan-cta-outline">Assinar Mensal →</a>
-            <div className="plan-note">Pix ou cartão · renovação mensal, cancele quando quiser</div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── FAQ ── */}
-      <section className="faq-section" id="faq">
-        <div className="faq-inner">
-          <span className="section-eyebrow" style={{ display: 'block', textAlign: 'center' }}>FAQ</span>
-          <div className="section-title" style={{ textAlign: 'center', fontSize: 'clamp(24px,3vw,36px)' as any }}>Tire suas dúvidas<br />sobre o LYVO™</div>
-          {faqItems.map((item, i) => (
-            <div className={`faq-item${openFaq === i ? ' open' : ''}`} key={i}>
-              <div className="faq-q" onClick={() => setOpenFaq(openFaq === i ? null : i)}>
-                {item.q}<div className="faq-icon">+</div>
+          <div className="lp-cmp lp-rv">
+            <div className="lp-cmp-row h"><div /><div>Planilha</div><div>App comum</div><div className="ly">Lyvo</div></div>
+            {[
+              ['Lançar um gasto', '1 a 2 min', '30 a 60 s', '5 s'],
+              ['Por mensagem, áudio ou foto', false, false, true],
+              ['Parcelas na fatura certa', false, 'às vezes', true],
+              ['Previsão de como o mês fecha', 'manual', 'às vezes', true],
+              ['Lembrete das contas', false, true, true],
+              ['Agenda junto com as finanças', false, false, true],
+              ['Importar fatura em PDF', false, 'às vezes', true],
+            ].map(([f, a, b, c]) => (
+              <div className="lp-cmp-row" key={f as string}>
+                <div>{f}</div>
+                {[a, b, c].map((v, k) => <div key={k} className={k === 2 ? 'ly' : ''}>{v === true ? <span className="lp-ok">✓</span> : v === false ? <span className="lp-x">✕</span> : v}</div>)}
               </div>
-              <div className="faq-a"><div className="faq-a-inner">{item.a}</div></div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── PLANOS ── */}
+      <section className="lp-sec cream" id="planos">
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Planos</span>
+            <h2 className="lp-h2">Menos de R$ {perDay} por dia.</h2>
+            <p className="lp-lead">Comece com {td} dias grátis. Sem cartão de crédito.</p>
+          </div>
+          <div className="lp-prices">
+            <div className="lp-plan best lp-rv">
+              <div className="lp-plan-tag">Mais escolhido</div>
+              <div className="lp-plan-name">Anual</div>
+              <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
+              <div className="lp-plan-per">por mês · R$ {money(annual?.price ?? 149.9)} cobrado uma vez por ano</div>
+              <div><span className="lp-plan-eco">Economize {economy}%</span></div>
+              <ul>{['Chat completo: texto, áudio e foto', 'Cartões e contas ilimitados', 'Importação de fatura em PDF', 'Previsão do mês, limites e metas', 'Agenda com Google', 'Suporte prioritário'].map((f) => <li key={f}>{f}</li>)}</ul>
+              <button className="lp-btn lp-btn-main" onClick={buyPlan(annual?.id || 'annual')}>Quero o anual <Arrow /></button>
+              <div className="lp-plan-note">Pix ou cartão · 30 dias de garantia</div>
             </div>
-          ))}
+            <div className="lp-plan lp-rv d1">
+              <div className="lp-plan-name">Mensal</div>
+              <div className="lp-price"><small>R$</small><b>{mInt}</b><i>,{mDec}</i></div>
+              <div className="lp-plan-per">por mês · sem fidelidade</div>
+              <ul>{['Chat por texto', 'Controle financeiro completo', 'Previsão do mês', 'Agenda integrada', 'Cancele quando quiser'].map((f) => <li key={f}>{f}</li>)}</ul>
+              <button className="lp-btn lp-btn-dark" onClick={buyPlan(monthly?.id || 'monthly')}>Assinar mensal <Arrow /></button>
+              <div className="lp-plan-note">Pix ou cartão · 30 dias de garantia</div>
+            </div>
+          </div>
+          <div className="lp-guar lp-rv">
+            <div className="lp-seal"><span><b>30</b>DIAS</span></div>
+            <div>
+              <h3>Garantia de 30 dias, sem letra miúda.</h3>
+              <p>Se o Lyvo não mudar sua relação com o dinheiro, mande uma mensagem em até 30 dias e devolvemos 100% do valor. Sem perguntas.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── DÚVIDAS ── */}
+      <section className="lp-sec" id="duvidas">
+        <div className="lp-wrap">
+          <div className="lp-head lp-rv">
+            <span className="lp-eyebrow"><i />Dúvidas</span>
+            <h2 className="lp-h2">Perguntas frequentes</h2>
+          </div>
+          <div className="lp-faq lp-rv">
+            {faq.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+          </div>
         </div>
       </section>
 
       {/* ── CTA FINAL ── */}
-      <section className="cta-final">
-        <h2>Pronto para organizar<br />sua vida de vez?</h2>
-        <p>Junte-se a quem parou de adivinhar onde o dinheiro vai e começou a fechar o mês no positivo.</p>
-        <button onClick={openSignUpModal} className="btn-hero-main" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 17, padding: '18px 48px', border: 'none', cursor: 'pointer' }}>
-          Começar Agora — {td} dias grátis
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>
-        </button>
-        <div className="cta-final-note">✓ Sem cartão de crédito &nbsp;·&nbsp; ✓ 30 dias de garantia &nbsp;·&nbsp; ✓ Cancele quando quiser</div>
+      <section className="lp-final">
+        <div className="lp-wrap">
+          <span className="lp-eyebrow on-dark lp-rv"><i />Comece hoje</span>
+          <h2 className="lp-rv d1" style={{ marginTop: 18 }}>O próximo mês pode ser o primeiro que você fecha no azul.</h2>
+          <p className="lp-rv d2">Crie sua conta em 30 segundos e faça seu primeiro lançamento agora.</p>
+          <button className="lp-btn lp-btn-main lp-rv d3" onClick={openSignUpModal} style={{ fontSize: 18, padding: '20px 34px' }}>Testar grátis por {td} dias <Arrow /></button>
+          <div className="lp-trust lp-rv d3" style={{ justifyContent: 'center' }}><span>Sem cartão de crédito</span><span>Cancele quando quiser</span><span>30 dias de garantia</span></div>
+        </div>
       </section>
 
-      {/* ── FOOTER ── */}
-      <footer>
-        <div className="footer-grid">
-          <div className="footer-brand">
-            <div className="fb-name"><img src="/brand/lyvo-logo-horizontal.png" alt="Lyvo" style={{ height: 44, width: 'auto', display: 'block' }} /></div>
-            <p>Controle financeiro e agenda inteligente em um só lugar. O único app de finanças que funciona por conversa.</p>
+      {/* ── RODAPÉ ── */}
+      <footer className="lp-foot">
+        <div className="lp-wrap">
+          <div className="lp-foot-grid">
+            <div style={{ maxWidth: 320 }}>
+              <span className="lp-logo" style={{ marginBottom: 14 }}><img src="/brand/lyvo-icon-128.png" alt="" />Lyvo</span>
+              <p>Seu assessor financeiro e agenda num chat. Feito no Brasil.</p>
+            </div>
+            <div>
+              <h5>Produto</h5>
+              <a href="#como-funciona" onClick={goTo('como-funciona')}>Como funciona</a>
+              <a href="#planos" onClick={goTo('planos')}>Planos</a>
+              <a href="#duvidas" onClick={goTo('duvidas')}>Dúvidas</a>
+            </div>
+            <div>
+              <h5>Contato</h5>
+              <a href="mailto:contato@lyvo.com.br">contato@lyvo.com.br</a>
+              <a href="https://www.instagram.com/lyvo_assistente" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a>
+            </div>
           </div>
-          <div className="footer-col">
-            <h5>Links Úteis</h5>
-            <a href="https://meulyvo.com" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>
-            <a href="https://meulyvo.com" target="_blank" rel="noopener noreferrer">Termos de Uso</a>
-            <a href="https://meulyvo.com" target="_blank" rel="noopener noreferrer">Suporte</a>
-            <a href="https://meulyvo.com" target="_blank" rel="noopener noreferrer">Blog</a>
-          </div>
-          <div className="footer-col">
-            <h5>Contato</h5>
-            <a href="mailto:contato@lyvo.com.br">contato@lyvo.com.br</a>
-            <a href="https://www.instagram.com/lyvo_assistente?igsh=MWpyOThrZXo2azZxcg%3D%3D&utm_source=qr" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a>
-          </div>
-        </div>
-        <div className="footer-bottom">
-          © 2026 LYVO™ · CNPJ: 36.989.165/0001-85 · <a href="https://meulyvo.com" style={{ color: 'rgba(255,255,255,.15)', textDecoration: 'none' }}>meulyvo.com</a>
+          <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
         </div>
       </footer>
+
+      <div className={`lp-sticky-cta${stickyCta ? ' show' : ''}`}>
+        <button className="lp-btn lp-btn-main" onClick={openSignUpModal}>Testar grátis por {td} dias <Arrow /></button>
+      </div>
+
       {/* ── MODAL LOGIN / CADASTRO ── */}
       {showModal && (
         <div onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
@@ -1820,7 +864,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           </div>
         </div>
       )}
-
     </div>
   );
 };

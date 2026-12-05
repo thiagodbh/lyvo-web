@@ -467,3 +467,6 @@ export default function AppTour({ onClose }: { onTab?: (t: any) => void; onClose
     </div>
   );
 }
+
+// Cenas reaproveitadas na landing page.
+export { Phone as TourPhone, SceneChat, SceneSummary, SceneBills, SceneSubs, SceneCards, SceneTransactions, SceneForecast, SceneLimits, SceneGoals, SceneAgenda };
