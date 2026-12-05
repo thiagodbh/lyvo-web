@@ -5,7 +5,7 @@ import { SceneChat, SceneCards, SceneForecast, SceneBills, SceneGoals, SceneAgen
 // Fotos do Unsplash (licença livre).
 const photo = (id: string, w = 1200) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=75`;
 const PH = {
-  mulher: '1689799514696-b16af9b53753',
+  sofa: '1758272422081-20d29fb67365',
   bh: '1700569861349-266929be3d4c',
   homem: '1758598497476-c4a474397d9e',
   casal: '1758523417089-62796c788411',
@@ -532,7 +532,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
       <section className="lp-sec cream">
         <div className="lp-wrap lp-human">
           <div className="lp-photo lp-rv">
-            <img src={photo(PH.mulher, 1000)} alt="Mulher usando o celular" loading="lazy" />
+            <img src={photo(PH.sofa, 1100)} alt="Mulher no sofá usando o celular" loading="lazy" style={{ objectPosition: '38% center' }} />
             <div className="lp-float n1"><small>Agora há pouco</small>✅ R$ 38 · Almoço · Pix</div>
             <div className="lp-float n2"><small>Lembrete</small>💡 Luz vence amanhã</div>
             <div className="lp-float n3"><small>Este mês</small><b className="g">+ R$ 504</b></div>
