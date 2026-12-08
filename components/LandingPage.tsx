@@ -705,6 +705,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <p>Seu assessor financeiro e agenda num chat. Feito no Brasil.</p>
             </div>
             <div><h5>Produto</h5>{navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}</div>
+            <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a></div>
             <div><h5>Contato</h5><a href="mailto:contato@lyvo.com.br">contato@lyvo.com.br</a><a href="https://www.instagram.com/lyvo_assistente" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a></div>
           </div>
           <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
