@@ -420,7 +420,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   };
 
   const faq = [
-    { q: `Como funciona a garantia de ${GUARANTEE_DAYS} dias?`, a: `Você assina e usa tudo. Se por qualquer motivo não gostar, peça o reembolso em até ${GUARANTEE_DAYS} dias pelo e-mail contato@lyvo.com.br e devolvemos 100% do valor. Sem perguntas.` },
+    { q: `Como funciona a garantia de ${GUARANTEE_DAYS} dias?`, a: `Você assina e usa tudo. Se por qualquer motivo não gostar, peça o reembolso em até ${GUARANTEE_DAYS} dias pelo e-mail lyvo-suporte@googlegroups.com e devolvemos 100% do valor. Sem perguntas.` },
     { q: 'Preciso baixar aplicativo?', a: 'Não. O Lyvo funciona no navegador do celular e do computador, em meulyvo.com. Dá para adicionar à tela inicial e usar como app.' },
     { q: 'Como o Lyvo sabe em qual fatura entra a compra?', a: 'Ao cadastrar o cartão, você informa o melhor dia de compra e o vencimento. Com isso, cada compra e cada parcela vão para a fatura certa.' },
     { q: 'Posso importar a fatura do banco?', a: 'Pode. Mande o PDF ou o print da fatura ou do extrato. O Lyvo lê, mostra o que encontrou para você revisar e não duplica o que já estava lançado.' },
@@ -668,7 +668,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <div>
               <h3>Não gostou? Devolvemos 100%. Sem perguntas.</h3>
               <p>Assine e use à vontade. Se por qualquer motivo o Lyvo não for para você, peça o reembolso em até {GUARANTEE_DAYS} dias e devolvemos todo o valor.</p>
-              <p>É só mandar um e-mail para contato@lyvo.com.br. Sem formulário, sem justificativa.</p>
+              <p>É só mandar um e-mail para lyvo-suporte@googlegroups.com. Sem formulário, sem justificativa.</p>
             </div>
           </div>
         </div>
@@ -706,7 +706,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             </div>
             <div><h5>Produto</h5>{navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}</div>
             <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a></div>
-            <div><h5>Contato</h5><a href="mailto:contato@lyvo.com.br">contato@lyvo.com.br</a><a href="https://www.instagram.com/lyvo_assistente" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a></div>
+            <div><h5>Contato</h5><a href="mailto:lyvo-suporte@googlegroups.com">lyvo-suporte@googlegroups.com</a><a href="https://www.instagram.com/lyvo_assistente" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a></div>
           </div>
           <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
         </div>
