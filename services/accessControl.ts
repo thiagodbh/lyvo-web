@@ -32,21 +32,23 @@ export async function checkUserAccess(uid: string): Promise<boolean> {
 
   // Doc ainda não existe (corrida no cadastro): cria trial e libera
   if (!snap.exists()) {
+    const days = await getTrialDays();
     await setDoc(userRef, {
       active: false,
       plan: "trial",
-      trialEndsAt: Timestamp.fromDate(new Date(nowMs + (await getTrialDays()) * DAY_MS)),
+      trialEndsAt: Timestamp.fromDate(new Date(nowMs + days * DAY_MS)),
       createdAt: Timestamp.now(),
     }, { merge: true });
-    return true;
+    return days > 0; // sem teste grátis: vai direto para o pagamento
   }
 
   const data: any = snap.data();
 
   // Conta sem trial registrado e sem acesso pago: inicia o trial
   if (!data.trialEndsAt && !data.access && data.active !== true) {
-    await setDoc(userRef, { trialEndsAt: Timestamp.fromDate(new Date(nowMs + (await getTrialDays()) * DAY_MS)), plan: "trial", active: false }, { merge: true });
-    return true;
+    const days = await getTrialDays();
+    await setDoc(userRef, { trialEndsAt: Timestamp.fromDate(new Date(nowMs + days * DAY_MS)), plan: "trial", active: false }, { merge: true });
+    return days > 0;
   }
 
   return hasAccess(data, nowMs);

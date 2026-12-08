@@ -50,11 +50,13 @@ export default function Paywall({ onLogout }: Props) {
 
         <div className="space-y-2">
           <h1 className="text-3xl md:text-4xl font-bold text-gray-900">
-            Seu teste acabou. Continue no controle absoluto da sua vida.
+            Falta só um passo: ative o Lyvo.
           </h1>
           <p className="text-gray-600 text-base md:text-lg">
-            Você já sabe o quanto o LYVO facilita sua vida. Agora é hora de manter
-            seu financeiro e sua agenda sob controle total, com previsibilidade real e sem estresse.
+            Escolha seu plano e comece agora a organizar seu dinheiro e sua agenda por mensagem.
+          </p>
+          <p className="inline-block rounded-full bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-800">
+            🛡️ 7 dias de garantia: pediu reembolso, devolvemos 100%. Sem perguntas.
           </p>
         </div>
 

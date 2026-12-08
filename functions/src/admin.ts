@@ -557,7 +557,7 @@ async function saveConfig(req: CallableRequest, d: any) {
     plans: c.plans,
     providerOrder: c.providerOrder.filter((p) => PROVIDERS.includes(p)),
     providers: c.providers,
-    trialDays: Math.max(1, Math.min(7, Number(c.trialDays) || 3)),
+    trialDays: Number.isFinite(Number(c.trialDays)) ? Math.max(0, Math.min(7, Math.round(Number(c.trialDays)))) : 3, // 0 = sem teste grátis
     graceDays: Math.max(0, Math.min(15, Number(c.graceDays) || 0)),
   };
   await db().doc("config/billing").set({ ...clean, updatedAt: FV.serverTimestamp() });

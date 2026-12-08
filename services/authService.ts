@@ -28,12 +28,12 @@ export type SignUpProfile = {
 
 const DEFAULT_TRIAL_DAYS = 3;
 
-/** Dias de teste definidos no admin (Planos). Limitado a 1–7, o mesmo teto das regras do Firestore. */
+/** Dias de teste definidos no admin (Planos). 0 = sem teste (paga para entrar); teto 7, o mesmo das regras do Firestore. */
 export async function getTrialDays(): Promise<number> {
   try {
     const s = await getDoc(doc(db, "config", "billing"));
     const n = Number(s.data()?.trialDays);
-    if (Number.isFinite(n) && n >= 1) return Math.min(7, Math.round(n));
+    if (Number.isFinite(n) && n >= 0) return Math.min(7, Math.round(n)); // 0 = sem teste grátis
   } catch { /* usa o padrão */ }
   return DEFAULT_TRIAL_DAYS;
 }
