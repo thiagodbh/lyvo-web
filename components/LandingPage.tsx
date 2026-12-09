@@ -1,10 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
 
-// Fotos do Unsplash (licença livre), em tamanho leve.
-const photo = (id: string, w = 640) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=70`;
-const PH = { bh: '1700569861349-266929be3d4c', homem: '1758598497476-c4a474397d9e', casal: '1758523417089-62796c788411', cafe: '1743184437508-f1b3b793922b' };
 const GUARANTEE_DAYS = 7;
+
+const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />;
+const Row = ({ l, v, c }: { l: string; v: string; c?: string }) => <div className="r"><span>{l}</span><b style={c ? { color: c } : undefined}>{v}</b></div>;
+const SITUATIONS = [
+  { tag: 'Pix', t: 'Pix pra cá, Pix pra lá', tint: 'rgba(45,212,191,.18)', tint2: '#CCF5EE', tc: '#0F766E',
+    icon: <Ico d='<path d="M12 3l9 9-9 9-9-9z"/><path d="M8.5 12h7"/>' />,
+    u: 'paguei 38 no almoço no pix', a: '✅ R$ 38 · Alimentação · Pix',
+    res: <><Row l="Pix em dezembro" v="R$ 612" /><div className="lp-mini-bar"><i style={{ width: '64%', background: '#14B8A6' }} /></div><Row l="Maior gasto" v="Alimentação" /></>,
+    r: 'No fim do mês você sabe para onde foi cada Pix.' },
+  { tag: 'Cartão', t: 'A fatura que sempre assusta', tint: 'rgba(139,92,246,.16)', tint2: '#E9E2FD', tc: '#6D28D9',
+    icon: <Ico d='<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/>' />,
+    u: 'comprei 600 de mercado em 2x no nubank', a: '💳 2x de R$ 300 · 1ª na fatura de jan',
+    res: <><Row l="Fatura Nubank · jan" v="R$ 1.540" /><div className="lp-mini-bar"><i style={{ width: '48%', background: '#8B5CF6' }} /></div><Row l="Fecha dia 5" v="vence dia 12" /></>,
+    r: 'Você vê a fatura se formando antes dela chegar.' },
+  { tag: 'Casa', t: 'As contas da casa em dia', tint: 'rgba(245,158,11,.18)', tint2: '#FDEBC8', tc: '#B45309',
+    icon: <Ico d='<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>' />,
+    u: 'paguei a luz', a: '📌 Luz paga. Falta só a internet',
+    res: <><div className="r"><span>🏠 Aluguel</span><i className="lp-mini-tg on" /></div><div className="r"><span>💡 Luz</span><i className="lp-mini-tg on" /></div><div className="r"><span>📶 Internet · dia 20</span><i className="lp-mini-tg" /></div></>,
+    r: 'Nenhuma conta esquecida, nenhum juro por atraso.' },
+  { tag: 'Metas', t: 'Juntando para a viagem', tint: 'rgba(242,96,63,.16)', tint2: '#FDDDD4', tc: '#C2410C',
+    icon: <Ico d='<path d="M2 16l20-8-6 13-3-6-6-2z"/>' />,
+    u: 'guardei 400 na viagem', a: '🐷 Guardado! Viagem: 62%',
+    res: <><Row l="✈️ Viagem de julho" v="62%" /><div className="lp-mini-bar"><i style={{ width: '62%', background: '#F2603F' }} /></div><Row l="Guarde por mês" v="R$ 380" /></>,
+    r: 'Seu objetivo vira um número por mês.' },
+];
 
 const LP_CSS = `
 .lp{
@@ -195,18 +217,28 @@ const LP_CSS = `
 
 /* situações */
 .lp-sits{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.lp-sit{position:relative;border-radius:24px;overflow:hidden;min-height:420px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;isolation:isolate;background:var(--ink)}
-.lp-sit img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform 1.2s var(--ease)}
-.lp-sit:hover img{transform:scale(1.05)}
-.lp-sit:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(10,18,34,0) 25%,rgba(10,18,34,.92) 75%)}
-.lp-sit-b{padding:20px}
-.lp-sit-tag{font:700 11px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--tealx)}
-.lp-sit h3{font-size:20px;font-weight:700;margin:6px 0 12px}
-.lp-sit .lp-bub{font-size:12.5px;margin-top:6px}
-.lp-sit .lp-bub.u{margin-left:auto;display:table}
-.lp-sit-b>p{font-size:13px;color:rgba(255,255,255,.75);margin-top:12px}
+.lp-sit{position:relative;background:#fff;border:1px solid var(--border);border-radius:24px;padding:22px;display:flex;flex-direction:column;overflow:hidden;transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
+.lp-sit:before{content:"";position:absolute;inset:0 0 auto;height:120px;background:radial-gradient(80% 100% at 0% 0%,var(--tint),transparent 70%);opacity:.9;pointer-events:none}
+.lp-sit:hover{transform:translateY(-4px);box-shadow:0 26px 50px -28px rgba(11,20,38,.35)}
+.lp-sit-ic{position:relative;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--tint2);color:var(--ink2)}
+.lp-sit-ic svg{width:22px;height:22px}
+.lp-sit-tag{position:relative;margin-top:16px;font:700 11px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--tc)}
+.lp-sit h3{position:relative;font-size:19px;font-weight:700;margin:4px 0 14px}
+.lp-sit-chat{background:var(--cream);border-radius:16px;padding:12px;display:grid;gap:7px;font-size:12.5px}
+.lp-sit-chat .lp-bub{max-width:92%}
+.lp-sit-res{margin-top:10px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;font-size:12.5px;display:grid;gap:8px}
+.lp-sit-res .r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lp-sit-res .r span{color:var(--text3)}
+.lp-sit-res .r b{font-weight:700}
+.lp-sit>p{font-size:14px;color:var(--text2);margin-top:14px}
+.lp-mini-bar{height:7px;border-radius:7px;background:var(--cream2);overflow:hidden}
+.lp-mini-bar i{display:block;height:100%;border-radius:7px;transform-origin:left;transform:scaleX(0);transition:transform 1.2s var(--ease) .3s}
+.lp-rv.in .lp-mini-bar i{transform:scaleX(1)}
+.lp-mini-tg{width:30px;height:17px;border-radius:17px;position:relative;background:#D5D9E0;flex:none}
+.lp-mini-tg:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .4s var(--ease) .6s}
+.lp-mini-tg.on{background:#10B981}.lp-rv.in .lp-mini-tg.on:after{left:15px}
 @media (max-width:1060px){.lp-sits{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:620px){.lp-sits{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:82%;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:0 20px 6px;scrollbar-width:none}.lp-sit{scroll-snap-align:center;min-height:400px}}
+@media (max-width:620px){.lp-sits{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:84%;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}.lp-sit{scroll-snap-align:center}}
 
 /* comparativo */
 .lp-cmp{max-width:880px;margin:0 auto;border-radius:22px;overflow:hidden;border:1px solid var(--border);background:#fff}
@@ -588,21 +620,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <h2 className="lp-h2">Situações do dia a dia. O Lyvo resolve cada uma.</h2>
           </div>
           <div className="lp-sits">
-            {[
-              { img: PH.bh, tag: 'Pix', t: 'Pix pra cá, Pix pra lá', u: 'paguei 38 no almoço no pix', a: '✅ R$ 38 · Alimentação · Pix', r: 'No fim do mês você sabe para onde foi cada Pix.' },
-              { img: PH.homem, tag: 'Cartão', t: 'A fatura que sempre assusta', u: 'comprei 600 de mercado em 2x no nubank', a: '💳 2x de R$ 300 · 1ª na fatura de jan', r: 'Você vê a fatura se formando antes dela chegar.' },
-              { img: PH.casal, tag: 'Casa', t: 'As contas da casa em dia', u: 'paguei a luz', a: '📌 Luz paga. Falta só a internet (R$ 100)', r: 'Nenhuma conta esquecida, nenhum juro por atraso.' },
-              { img: PH.cafe, tag: 'Metas', t: 'Juntando para a viagem', u: 'guardei 400 na viagem', a: '🐷 Viagem: 62% · faltam R$ 1.900', r: 'Seu objetivo vira um número por mês.' },
-            ].map((s, i) => (
-              <article className={`lp-sit lp-reveal-up`} style={{ transitionDelay: `${i * 90}ms` }} key={s.t}>
-                <img src={photo(s.img)} alt="" loading="lazy" decoding="async" />
-                <div className="lp-sit-b">
-                  <div className="lp-sit-tag">{s.tag}</div>
-                  <h3>{s.t}</h3>
-                  <div className="lp-bub u">{s.u}</div>
-                  <div className="lp-bub a">{s.a}</div>
-                  <p>{s.r}</p>
-                </div>
+            {SITUATIONS.map((s, i) => (
+              <article className={`lp-sit lp-rv d${i}`} key={s.t} style={{ ['--tint' as any]: s.tint, ['--tint2' as any]: s.tint2, ['--tc' as any]: s.tc }}>
+                <div className="lp-sit-ic">{s.icon}</div>
+                <div className="lp-sit-tag">{s.tag}</div>
+                <h3>{s.t}</h3>
+                <div className="lp-sit-chat"><div className="lp-bub u">{s.u}</div><div className="lp-bub a">{s.a}</div></div>
+                <div className="lp-sit-res">{s.res}</div>
+                <p>{s.r}</p>
               </article>
             ))}
           </div>
