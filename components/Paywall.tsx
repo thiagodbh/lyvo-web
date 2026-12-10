@@ -77,10 +77,17 @@ export default function Paywall({ onLogout }: Props) {
           <div key={plan.id} className="bg-teal-50 border border-teal-200 rounded-xl p-6 space-y-3 mt-6">
             <div className="text-sm font-bold text-lyvo-primary uppercase">Melhor escolha</div>
             <h2 className="text-2xl font-bold text-gray-900">{plan.name}</h2>
-            <p className="text-gray-700">
-              Apenas <strong>{brl(plan.price)}</strong> {PER[plan.interval] || ""}
-              {plan.installmentsText && routesFor(cfg, plan)[0]?.provider !== "olimpopay" ? <> · {plan.installmentsText}</> : null}
-            </p>
+            {plan.interval === "year" ? (
+              <p className="text-gray-700">
+                <strong className="text-2xl text-gray-900">{brl(Math.floor((plan.price / 12) * 100) / 100)}</strong> por mês · menos de {brl(Math.ceil((plan.price / 365) * 100) / 100)} por dia
+                <span className="block text-sm text-gray-500">{brl(plan.price)} por ano{plan.installmentsText && routesFor(cfg, plan)[0]?.provider !== "olimpopay" ? <> · {plan.installmentsText}</> : null}</span>
+              </p>
+            ) : (
+              <p className="text-gray-700">
+                Apenas <strong>{brl(plan.price)}</strong> {PER[plan.interval] || ""}
+                {plan.installmentsText && routesFor(cfg, plan)[0]?.provider !== "olimpopay" ? <> · {plan.installmentsText}</> : null}
+              </p>
+            )}
             {plan.features?.map((f) => <p key={f} className="text-sm text-gray-600">{f}</p>)}
             <button onClick={() => start(plan)}
               className="block w-full bg-lyvo-primary text-white py-4 rounded-xl font-bold text-lg hover:bg-lyvo-dark transition">

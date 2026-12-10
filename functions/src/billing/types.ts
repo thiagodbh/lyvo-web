@@ -94,7 +94,7 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
     {
       id: "annual",
       name: "Plano Anual",
-      price: 149.9,
+      price: 197.9,
       interval: "year",
       installmentsText: "ou até 5x no cartão",
       highlight: true,

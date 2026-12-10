@@ -395,12 +395,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const { cfg: billing } = useBillingConfig();
   const annual = billing.plans.find((p) => p.interval === 'year' && p.active);
   const monthly = billing.plans.find((p) => p.interval === 'month' && p.active);
-  const annualMonth = annual ? Math.floor((annual.price / 12) * 100) / 100 : 12.49;
+  const annualPrice = annual?.price ?? 197.9;
+  const annualMonth = Math.floor((annualPrice / 12) * 100) / 100;
   const money = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const [aInt, aDec] = money(annualMonth).split(',');
   const [mInt, mDec] = money(monthly?.price ?? 24.9).split(',');
-  const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 50;
-  const perDay = money(Math.ceil((annualMonth / 30) * 100) / 100);
+  const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 34;
+  const perDay = money(Math.ceil((annualPrice / 365) * 100) / 100);
   const buyPlan = (planId: string) => (e: React.MouseEvent) => { e.preventDefault(); setPlanIntent(planId); openSignUpModal(); };
   const closeModal = () => { setShowModal(false); setEmail(''); setPassword(''); setFormError(null); };
 
@@ -673,7 +674,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-tag">Mais escolhido</div>
               <div className="lp-plan-name">Anual</div>
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
-              <div className="lp-plan-per">por mês · R$ {money(annual?.price ?? 149.9)} cobrado uma vez por ano</div>
+              <div className="lp-plan-per">por mês · R$ {money(annualPrice)} por ano</div>
               <div><span className="lp-plan-eco">Economize {economy}%</span></div>
               <ul>{['Chat completo: texto, áudio e foto', 'Cartões e contas ilimitados', 'Importação de fatura em PDF', 'Previsão do mês, limites e metas', 'Agenda com Google', 'Suporte prioritário'].map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-main" onClick={buyPlan(annual?.id || 'annual')}>Quero o anual <Arrow /></button>
