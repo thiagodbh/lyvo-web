@@ -846,16 +846,6 @@ export const adminApi = onCall({ timeoutSeconds: 120, memory: "512MiB", secrets:
     case "dryRun": return dryRun(d);
     case "listAudit": return listAudit(d);
     case "recomputeUsage": return recomputeUsage(req);
-    case "getOnboarding": {
-      const c = (await db().doc("config/onboarding").get()).data() || {};
-      const log = await db().collection("onboardingLog").orderBy("at", "desc").limit(300).get();
-      return { enabled: c.enabled !== false, log: log.docs.map((x) => ({ id: x.id, ...x.data(), at: ms(x.data().at) })) };
-    }
-    case "saveOnboarding": {
-      await db().doc("config/onboarding").set({ enabled: !!d.enabled, updatedAt: FV.serverTimestamp() }, { merge: true });
-      await audit(req, "save_onboarding", null, { params: { enabled: !!d.enabled } });
-      return { ok: true };
-    }
     case "getMessaging": {
       const s = await db().doc("config/messaging").get();
       return s.exists ? s.data() : null; // null = o painel usa os modelos padrão

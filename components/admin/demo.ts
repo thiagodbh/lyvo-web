@@ -383,8 +383,6 @@ export function createDemoApi(): AdminApi {
     },
     listAudit: () => wait(audit),
     recomputeUsage: () => wait({ ok: true, users: users.length }, 900),
-    getOnboarding: () => wait({ enabled: true, log: [] }, 120),
-    saveOnboarding: () => wait({ ok: true }),
     olimpoPing: () => wait({ ok: true }, 600),
     getMessaging: () => wait(messagingCfg, 120),
     async saveMessaging(cfg, reason) { messagingCfg = JSON.parse(JSON.stringify(cfg)); log('save_messaging', null, reason); return wait({ ok: true }); },

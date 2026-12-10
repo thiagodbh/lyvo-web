@@ -29,8 +29,6 @@ export function createLiveApi(): AdminApi {
     dryRun: (provider, payload) => call('dryRun', { provider, payload }),
     listAudit: () => call('listAudit'),
     recomputeUsage: () => call('recomputeUsage'),
-    getOnboarding: () => call('getOnboarding'),
-    saveOnboarding: (enabled) => call('saveOnboarding', { enabled }),
     olimpoPing: () => call('olimpoPing'),
     olimpoSyncAll: () => call('olimpoSyncAll'),
     getMessaging: () => call('getMessaging'),

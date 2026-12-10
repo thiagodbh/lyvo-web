@@ -252,14 +252,8 @@ const ChatInterface: React.FC = () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     getDoc(doc(db, 'users', uid)).then((snap) => {
-      const u = snap.data() as any;
-      const name = u?.name;
-      // jornada dos 14 dias: a mensagem do dia vira a primeira fala do chat (vale por 20 h)
-      const n = u?.nudge;
-      const nAt = n?.at?.toMillis?.() || 0;
-      if (n?.body && Date.now() - nAt < 20 * 3600e3) {
-        setMessages((prev) => prev.map((m) => (m.id === '1' ? { ...m, content: `${n.title}\n\n${n.body}` } : m)));
-      } else if (name) setMessages((prev) => prev.map((m) => (m.id === '1' ? { ...m, content: greeting(name) } : m)));
+      const name = (snap.data() as any)?.name;
+      if (name) setMessages((prev) => prev.map((m) => (m.id === '1' ? { ...m, content: greeting(name) } : m)));
     }).catch(() => {});
   }, []);
   const [inputText, setInputText] = useState('');

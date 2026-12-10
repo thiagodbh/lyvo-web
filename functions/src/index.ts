@@ -3,7 +3,6 @@ import * as crypto from "crypto";
 import { onCall, HttpsError, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
-import { runOnboarding } from "./onboarding";
 
 admin.initializeApp();
 
@@ -495,7 +494,6 @@ export const sendEventReminders = onSchedule({ schedule: "every 5 minutes", secr
   // a cada 30 min, no mesmo agendador (um job a mais no Cloud Scheduler sairia do plano gratuito)
   if (now.getUTCMinutes() % 30 < 5) {
     await googleBackgroundSync().catch((e) => console.error("googleBackgroundSync", e));
-    await runOnboarding().catch((e) => console.error("runOnboarding", e));
   }
   const windowStart = new Date(now.getTime() - 5 * 60 * 1000);
   const windowEnd   = new Date(now.getTime() + 5 * 60 * 1000);

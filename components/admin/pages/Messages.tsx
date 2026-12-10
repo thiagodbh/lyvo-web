@@ -15,7 +15,7 @@ import {
 } from '../messaging/funnel';
 import { copyText, Initials, StageChip, WhatsAppBubble } from '../messaging/parts';
 
-type Tab = 'queue' | 'journey' | 'templates' | 'history' | 'settings';
+type Tab = 'queue' | 'templates' | 'history' | 'settings';
 
 export default function MessagesPage() {
   const api = useApi();
@@ -72,14 +72,12 @@ export default function MessagesPage() {
       <div className="mb-4">
         <Segmented value={tab} onChange={(t) => { setTab(t); go(`messages?tab=${t}`); }} options={[
           { value: 'queue', label: 'Fila de hoje', count: ready },
-          { value: 'journey', label: 'Jornada 14 dias' },
           { value: 'templates', label: 'Modelos', count: messaging.templates.length },
           { value: 'history', label: 'Histórico', count: fullLog.length },
           { value: 'settings', label: 'Configurar WhatsApp' },
         ]} />
       </div>
 
-      {tab === 'journey' && <JourneyTab />}
       {tab === 'queue' && <QueueTab queue={queue} messaging={messaging} onSent={record} cfg={cfg.data || null} />}
       {tab === 'templates' && <TemplatesTab messaging={messaging} users={users.data!} cfg={cfg.data || null} onSaved={msgCfg.reload} />}
       {tab === 'history' && <HistoryTab log={fullLog} conv={conv} />}
@@ -445,69 +443,3 @@ function SettingsTab({ messaging, onSaved }: { messaging: MessagingConfig; onSav
   );
 }
 
-// ─── Jornada dos 14 primeiros dias (automática) ─────────────────────────────
-const JOURNEY: { id: string; when: string; what: string }[] = [
-  { id: 'd0', when: '2h após o cadastro', what: 'Só quem ainda não lançou: “seu primeiro lançamento leva 5 segundos”.' },
-  { id: 'd1', when: 'Dia 1 · 9h', what: 'Bom dia. Sem lançamento: sugere começar pelo café. Com lançamento: reforça lançar na hora.' },
-  { id: 'd2', when: 'Dia 2 · 20h', what: 'Fechamento do dia. Quem montou contas e cartões mas não lançou recebe “falta o principal”.' },
-  { id: 'd3', when: 'Dia 3 · 12h', what: 'Sem cartão: cadastrar cartão. Sem contas: contas fixas. Tudo pronto: dica de áudio.' },
-  { id: 'd5', when: 'Dia 5 · 19h', what: 'Previsibilidade: cadastrar salário ou olhar a previsão do mês.' },
-  { id: 'd7', when: 'Dia 7 · 10h', what: 'Resumo da semana com o nº de lançamentos; quem sumiu recebe “coloque em dia”.' },
-  { id: 'd10', when: 'Dia 10 · 20h', what: 'Sem lançamento: destravar. Sem limite: limite por categoria. Senão: metas.' },
-  { id: 'd13', when: 'Dia 13 · 10h', what: 'Fechamento das 2 semanas: parabéns para engajados, oferta de ajuda para quem não começou.' },
-];
-
-function JourneyTab() {
-  const api = useApi();
-  const toast = useToast();
-  const data = useAsync(() => api.getOnboarding(), [api]);
-  const [busy, setBusy] = useState(false);
-  if (data.error) return <ErrorBox error={data.error} onRetry={data.reload} />;
-  if (!data.data) return <Loading />;
-  const { enabled, log } = data.data;
-  const byStep = (id: string) => log.filter((l: any) => l.step === id);
-  const pushOk = log.filter((l: any) => l.push === 'sent').length;
-  const toggle = async (v: boolean) => {
-    setBusy(true);
-    try { await api.saveOnboarding(v); toast(v ? 'Jornada ligada' : 'Jornada pausada'); data.reload(); } catch (e: any) { toast(e.message, 'err'); } finally { setBusy(false); }
-  };
-  return (
-    <div className="space-y-4">
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="max-w-2xl text-sm text-slate-600">
-            <strong className="text-slate-900">Automática.</strong> Cada cliente com acesso recebe no máximo uma mensagem por etapa, entre 9h e 21h, escolhida pelo que ele já fez no app.
-            Sai como notificação no celular (quando permitiu) e aparece como a primeira fala do chat ao abrir o app.
-          </div>
-          <div className={cx(busy && 'pointer-events-none opacity-50')}><Toggle checked={enabled} onChange={toggle} label={enabled ? 'Ligada' : 'Pausada'} /></div>
-        </div>
-      </Card>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Mensagens enviadas" value={log.length} sub="últimas 300" />
-        <Kpi label="Chegaram como notificação" value={pct(log.length ? pushOk / log.length : null)} sub={`${pushOk} com notificação ativada`} />
-      </div>
-      <Card title="Etapas">
-        <div className="divide-y divide-slate-100">
-          {JOURNEY.map((j) => (
-            <div key={j.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-sm">
-              <div><div className="font-medium text-slate-900">{j.when}</div><div className="text-slate-500">{j.what}</div></div>
-              <Pill>{byStep(j.id).length} enviadas</Pill>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <Card title="Últimos envios">
-        {!log.length ? <Empty title="Nenhum envio ainda" desc="Os primeiros saem para quem se cadastrar a partir de agora (e para quem está nos 14 primeiros dias)." /> : (
-          <div className="divide-y divide-slate-100">
-            {log.slice(0, 60).map((l: any) => (
-              <div key={l.id} className="py-2.5 text-sm">
-                <div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-slate-900">{l.name || l.email || l.uid}</span><span className="text-xs text-slate-400">{l.step} · {dateBR(l.at, true)} · {l.push === 'sent' ? 'notificação' : 'só no chat'}</span></div>
-                <div className="text-slate-600"><strong>{l.title}</strong> {l.body}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
