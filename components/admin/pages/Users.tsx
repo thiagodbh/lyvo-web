@@ -141,7 +141,7 @@ export default function UsersPage() {
                   <th className="px-3 py-2.5 font-medium">Plano</th>
                   <SortTh k="periodEnd">Acesso até</SortTh>
                   <SortTh k="lastActiveAt">Último acesso</SortTh>
-                  <SortTh k="lastTxAt">Último registro</SortTh>
+                  <SortTh k="lastTxAt">Último lançamento</SortTh>
                   <SortTh k="tx" right>Registros</SortTh>
                   <SortTh k="totalPaid" right>Pago</SortTh>
                   <th className="px-3 py-2.5 font-medium">Origem</th>
@@ -176,7 +176,10 @@ export default function UsersPage() {
                         <div className={cx('text-slate-700', u.hasAccess && u.lastActiveAt && Date.now() - u.lastActiveAt >= 7 * 864e5 && 'font-medium text-amber-700')}>{rel(u.lastActiveAt)}</div>
                         {u.lastOpenVia && <div className="text-[11px] text-slate-400">{u.lastOpenVia === 'pwa' ? 'app instalado' : 'navegador'}</div>}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-600">{rel(u.usage.lastTxAt)}</td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        <div>{rel(u.usage.lastTxAt)}</div>
+                        {u.usage.lastSetupAt && <div className="text-[11px] text-slate-400" title="Última configuração">config. {rel(u.usage.lastSetupAt)}{u.usage.lastSetupKind ? ` · ${u.usage.lastSetupKind}` : ''}</div>}
+                      </td>
                       <td className="px-3 py-2.5 text-right tabular-nums">
                         <span className={cx(u.usage.transactions + u.usage.events === 0 && 'text-rose-500')}>{u.usage.transactions + u.usage.events}</span>
                       </td>

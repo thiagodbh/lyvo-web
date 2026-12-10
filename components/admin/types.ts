@@ -57,7 +57,7 @@ export interface UserRow {
   trialEndsAt: number | null;
   everPaid: boolean;
   totalPaid: number;
-  usage: { transactions: number; events: number; firstTxAt: number | null; lastTxAt: number | null; googleConnected: boolean };
+  usage: { transactions: number; events: number; firstTxAt: number | null; lastTxAt: number | null; lastSetupAt?: number | null; lastSetupKind?: string | null; googleConnected: boolean };
   acquisition: Record<string, string> | null;
   referredBy: string | null;
   profileCompleteness: number;
@@ -203,6 +203,8 @@ export interface AdminApi {
   dryRun(provider: ProviderId, payload: string): Promise<any>;
   listAudit(): Promise<AuditEntry[]>;
   recomputeUsage(): Promise<any>;
+  getOnboarding(): Promise<{ enabled: boolean; log: any[] }>;
+  saveOnboarding(enabled: boolean): Promise<any>;
   olimpoPing(): Promise<{ ok: boolean; error?: string; status?: number | null }>;
   olimpoSyncAll(): Promise<{ synced: number; changed: number; errors: number }>;
   getMessaging(): Promise<any | null>;

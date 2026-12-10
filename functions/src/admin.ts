@@ -90,7 +90,7 @@ function buildRow(auth: admin.auth.UserRecord | undefined, uid: string, u: any, 
     lastOpenAt: maxT(ms(u.lastOpenAt), auth?.metadata.lastRefreshTime ? Date.parse(auth.metadata.lastRefreshTime) : null,
       auth?.metadata.lastSignInTime ? Date.parse(auth.metadata.lastSignInTime) : null),
     lastOpenVia: u.lastOpenVia || null,
-    lastActiveAt: maxT(ms(u.lastOpenAt), ms(u.lastActiveAt), ms(usage.lastTxAt),
+    lastActiveAt: maxT(ms(u.lastOpenAt), ms(u.lastActiveAt), ms(usage.lastTxAt), ms(usage.lastSetupAt),
       auth?.metadata.lastRefreshTime ? Date.parse(auth.metadata.lastRefreshTime) : null),
     emailVerified: !!auth?.emailVerified,
     authProviders: auth?.providerData.map((p) => p.providerId) || [],
@@ -108,6 +108,8 @@ function buildRow(auth: admin.auth.UserRecord | undefined, uid: string, u: any, 
       events: usage.events || 0,
       firstTxAt: ms(usage.firstTxAt),
       lastTxAt: ms(usage.lastTxAt),
+      lastSetupAt: ms(usage.lastSetupAt),
+      lastSetupKind: usage.lastSetupKind || null,
       googleConnected: !!usage.googleConnected,
     },
     acquisition: u.acquisition || null,
@@ -807,6 +809,15 @@ async function recomputeUsage(req: CallableRequest) {
       usage.firstTxAt = TS.fromMillis(Math.min(...times));
       usage.lastTxAt = TS.fromMillis(Math.max(...times));
     }
+    // última configuração: conta fixa, cartão, limite, meta ou previsão mais recente
+    const kinds: [string, string][] = [["fixedBills", "conta fixa"], ["creditCards", "cartão"], ["budgetLimits", "limite"], ["goals", "meta"], ["forecasts", "previsão"]];
+    let best: { t: number; k: string } | null = null;
+    for (const [col, k] of kinds) {
+      const snap = await db().collection(col).where("uid", "==", u.id).select("createdAt").get();
+      for (const d of snap.docs) { const t = ms(d.get("createdAt")); if (t && (!best || t > best.t)) best = { t, k }; }
+    }
+    const prevSetup = ms(u.get("usage.lastSetupAt"));
+    if (best && (!prevSetup || best.t > prevSetup)) { usage.lastSetupAt = TS.fromMillis(best.t); usage.lastSetupKind = best.k; }
     await u.ref.set({ usage }, { merge: true });
     n++;
   }
@@ -835,6 +846,16 @@ export const adminApi = onCall({ timeoutSeconds: 120, memory: "512MiB", secrets:
     case "dryRun": return dryRun(d);
     case "listAudit": return listAudit(d);
     case "recomputeUsage": return recomputeUsage(req);
+    case "getOnboarding": {
+      const c = (await db().doc("config/onboarding").get()).data() || {};
+      const log = await db().collection("onboardingLog").orderBy("at", "desc").limit(300).get();
+      return { enabled: c.enabled !== false, log: log.docs.map((x) => ({ id: x.id, ...x.data(), at: ms(x.data().at) })) };
+    }
+    case "saveOnboarding": {
+      await db().doc("config/onboarding").set({ enabled: !!d.enabled, updatedAt: FV.serverTimestamp() }, { merge: true });
+      await audit(req, "save_onboarding", null, { params: { enabled: !!d.enabled } });
+      return { ok: true };
+    }
     case "getMessaging": {
       const s = await db().doc("config/messaging").get();
       return s.exists ? s.data() : null; // null = o painel usa os modelos padrão

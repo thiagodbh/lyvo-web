@@ -2,7 +2,8 @@ import * as admin from "firebase-admin";
 import * as crypto from "crypto";
 import { onCall, HttpsError, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { runOnboarding } from "./onboarding";
 
 admin.initializeApp();
 
@@ -86,6 +87,23 @@ const bumpUsage = async (uid: string | undefined, field: "transactions" | "event
     tx.set(ref, { usage, lastActiveAt: now }, { merge: true });
   });
 };
+
+// Configurações (conta fixa, cartão, limite, meta, previsão) e conta marcada como paga: "última configuração" no admin.
+const bumpSetup = async (uid: string | undefined, kind: string) => {
+  if (!uid) return;
+  const now = admin.firestore.Timestamp.now();
+  await admin.firestore().collection("users").doc(uid).set({ usage: { lastSetupAt: now, lastSetupKind: kind }, lastActiveAt: now }, { merge: true });
+};
+export const onFixedBillCreated = onDocumentCreated("fixedBills/{id}", (e) => bumpSetup(e.data?.data()?.uid, "conta fixa"));
+export const onCardCreated = onDocumentCreated("creditCards/{id}", (e) => bumpSetup(e.data?.data()?.uid, "cartão"));
+export const onLimitCreated = onDocumentCreated("budgetLimits/{id}", (e) => bumpSetup(e.data?.data()?.uid, "limite"));
+export const onGoalCreated = onDocumentCreated("goals/{id}", (e) => bumpSetup(e.data?.data()?.uid, "meta"));
+export const onForecastCreated = onDocumentCreated("forecasts/{id}", (e) => bumpSetup(e.data?.data()?.uid, "previsão"));
+export const onFixedBillPaid = onDocumentUpdated("fixedBills/{id}", (e) => {
+  const b = e.data?.before.data(), a = e.data?.after.data();
+  const grew = (a?.paidMonths?.length || 0) > (b?.paidMonths?.length || 0);
+  return grew ? bumpSetup(a?.uid, "conta paga") : Promise.resolve();
+});
 
 export const onTransactionCreated = onDocumentCreated("transactions/{id}", (e) =>
   bumpUsage(e.data?.data()?.uid, "transactions"));
@@ -477,6 +495,7 @@ export const sendEventReminders = onSchedule({ schedule: "every 5 minutes", secr
   // a cada 30 min, no mesmo agendador (um job a mais no Cloud Scheduler sairia do plano gratuito)
   if (now.getUTCMinutes() % 30 < 5) {
     await googleBackgroundSync().catch((e) => console.error("googleBackgroundSync", e));
+    await runOnboarding().catch((e) => console.error("runOnboarding", e));
   }
   const windowStart = new Date(now.getTime() - 5 * 60 * 1000);
   const windowEnd   = new Date(now.getTime() + 5 * 60 * 1000);
