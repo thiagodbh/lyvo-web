@@ -59,6 +59,7 @@ const DynamicManualEntryModal: React.FC<{
   const [paymentMethod, setPaymentMethod] = useState(initialData?.paymentMethod || 'Dinheiro');
   const [cardId, setCardId] = useState(initialData?.cardId || store.creditCards[0]?.id || '');
   const [installments, setInstallments] = useState(initialData?.installments?.toString() || '1');
+  const [customInst, setCustomInst] = useState((parseInt(initialData?.installments, 10) || 1) > 12);
 
   const isCredit = type === 'EXPENSE' && paymentMethod === 'Cartão de Crédito';
   
@@ -73,11 +74,11 @@ const DynamicManualEntryModal: React.FC<{
     if (m === 'Cartão de Crédito') setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 60);
   };
   const valueNum = parseFloat(String(value).replace(',', '.')) || 0;
-  const nInst = parseInt(installments, 10) || 1;
+  const nInst = Math.min(72, Math.max(1, parseInt(installments, 10) || 1));
   const label = 'text-[11px] font-bold uppercase tracking-wide text-gray-500';
   const field = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold text-gray-900 outline-none focus:border-[#3A86FF]';
   const chip = (on: boolean) => `shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${on ? 'bg-[#3A86FF] text-white shadow-sm' : 'bg-gray-100 text-gray-600'}`;
-  const save = () => { if (!invalidValue) onSave({ type, value: String(value).replace(',', '.'), description, category, date, time, paymentMethod, cardId, installments }); };
+  const save = () => { if (!invalidValue) onSave({ type, value: String(value).replace(',', '.'), description, category, date, time, paymentMethod, cardId, installments: String(nInst) }); };
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center sm:px-4" onClick={onClose}>
@@ -148,8 +149,17 @@ const DynamicManualEntryModal: React.FC<{
                   <div className="space-y-1.5">
                     <label className={label}>Parcelas</label>
                     <div className="flex gap-2 overflow-x-auto pb-1">
-                      {[1, 2, 3, 4, 5, 6, 10, 12].map((n) => <button key={n} type="button" onClick={() => { setInstallments(String(n)); setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 30); }} className={chip(nInst === n)}>{n === 1 ? 'À vista' : `${n}x`}</button>)}
+                      {Array.from({ length: 12 }, (_, k) => k + 1).map((n) => <button key={n} type="button" onClick={() => { setInstallments(String(n)); setCustomInst(false); setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 30); }} className={chip(!customInst && nInst === n)}>{n === 1 ? 'À vista' : `${n}x`}</button>)}
+                      <button type="button" onClick={() => { setCustomInst(true); setInstallments(nInst > 12 ? String(nInst) : '18'); }} className={chip(customInst)}>Mais…</button>
                     </div>
+                    {customInst && (
+                      <div className="flex items-center gap-2">
+                        <input type="number" inputMode="numeric" min={2} max={72} value={installments} autoFocus
+                          onChange={(e) => setInstallments(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                          className="w-20 rounded-xl border border-gray-200 bg-white px-3 py-2 text-center text-sm font-bold text-gray-900 outline-none focus:border-[#3A86FF]" />
+                        <span className="text-xs font-semibold text-gray-600">parcelas (até 72)</span>
+                      </div>
+                    )}
                     {nInst > 1 && valueNum > 0 && <p className="text-xs font-semibold text-blue-800">{nInst}x de R$ {(valueNum / nInst).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, cada uma na fatura certa</p>}
                   </div>
                 </>
@@ -163,8 +173,8 @@ const DynamicManualEntryModal: React.FC<{
         {/* rodapé fixo */}
         <div className="flex gap-2 border-t border-gray-100 bg-white px-5 pt-3" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
           <button onClick={onClose} className="rounded-2xl bg-gray-100 px-5 py-3.5 text-sm font-bold text-gray-600">Cancelar</button>
-          <button onClick={save} disabled={invalidValue} style={{ backgroundColor: accent }}
-            className="flex-1 rounded-2xl py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[.98] disabled:opacity-40">
+          <button onClick={save} disabled={invalidValue}
+            className="flex-1 rounded-2xl bg-lyvo-primary hover:bg-lyvo-dark py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[.98] disabled:opacity-40">
             Salvar
           </button>
         </div>
