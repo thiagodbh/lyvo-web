@@ -400,8 +400,9 @@ function App() {
             getDoc(doc(db, "users", u.uid)).then((s) => { if (!(s.data() as any)?.tourDoneAt) setShowTour(true); }).catch(() => undefined);
           }
           // veio da landing (botão de plano) ou de link ?assinar=1: abre o pagamento se ainda não for assinante
-          const intent = takePlanIntent();
-          if (allowed && intent) {
+          // sem acesso, a intenção fica para o Paywall abrir o pagamento do plano escolhido
+          const intent = allowed ? takePlanIntent() : null;
+          if (intent) {
             const d: any = (await getDoc(doc(db, "users", u.uid))).data() || {};
             const paid = (d.access && ['active', 'past_due', 'courtesy'].includes(d.access.status) && hasAccess(d)) || (!d.access && d.active === true);
             if (!paid) setSubscribe({ open: true, preselect: intent });

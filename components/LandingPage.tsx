@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
 
 const GUARANTEE_DAYS = 7;
+// os dois planos têm exatamente os mesmos recursos; muda só a forma de pagar
+const PLAN_FEATURES = ['Chat por texto, áudio e foto', 'Cartões, contas e assinaturas ilimitados', 'Importação de fatura em PDF', 'Previsão do mês, limites e metas', 'Agenda com Google', 'Tudo o que vier de novo'];
 
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />;
 const Row = ({ l, v, c }: { l: string; v: string; c?: string }) => <div className="r"><span>{l}</span><b style={c ? { color: c } : undefined}>{v}</b></div>;
@@ -402,7 +404,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [mInt, mDec] = money(monthly?.price ?? 24.9).split(',');
   const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 34;
   const perDay = money(Math.ceil((annualPrice / 365) * 100) / 100);
-  const buyPlan = (planId: string) => (e: React.MouseEvent) => { e.preventDefault(); setPlanIntent(planId); openSignUpModal(); };
+  const [chosenPlan, setChosenPlan] = useState<{ name: string; price: number; interval: string } | null>(null);
+  const buyPlan = (planId: string) => (e: React.MouseEvent) => {
+    e.preventDefault(); setPlanIntent(planId);
+    const p = billing.plans.find((x) => x.id === planId);
+    setChosenPlan(p ? { name: p.name, price: p.price, interval: p.interval } : null);
+    openSignUpModal();
+  };
   const closeModal = () => { setShowModal(false); setEmail(''); setPassword(''); setFormError(null); };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -676,7 +684,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
               <div className="lp-plan-per">por mês · R$ {money(annualPrice)} por ano</div>
               <div><span className="lp-plan-eco">Economize {economy}%</span></div>
-              <ul>{['Chat completo: texto, áudio e foto', 'Cartões e contas ilimitados', 'Importação de fatura em PDF', 'Previsão do mês, limites e metas', 'Agenda com Google', 'Suporte prioritário'].map((f) => <li key={f}>{f}</li>)}</ul>
+              <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-main" onClick={buyPlan(annual?.id || 'annual')}>Quero o anual <Arrow /></button>
               <div className="lp-plan-note">Pix ou cartão · {GUARANTEE_DAYS} dias de garantia</div>
             </div>
@@ -684,7 +692,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-name">Mensal</div>
               <div className="lp-price"><small>R$</small><b>{mInt}</b><i>,{mDec}</i></div>
               <div className="lp-plan-per">por mês · sem fidelidade</div>
-              <ul>{['Chat por texto', 'Controle financeiro completo', 'Previsão do mês', 'Agenda integrada', 'Cancele quando quiser'].map((f) => <li key={f}>{f}</li>)}</ul>
+              <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-ink" onClick={buyPlan(monthly?.id || 'monthly')}>Assinar mensal <Arrow /></button>
               <div className="lp-plan-note">Pix ou cartão · {GUARANTEE_DAYS} dias de garantia</div>
             </div>
@@ -758,7 +766,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
                 {isSignUp ? 'Crie sua conta' : 'Acesse sua conta'}
               </div>
               <div style={{ fontSize: 15, color: 'var(--text3)' }}>
-                {isSignUp ? 'Em seguida você escolhe o plano · 7 dias de garantia' : 'Bem-vindo de volta ao Lyvo'}
+                {isSignUp ? (chosenPlan ? `${chosenPlan.name} · R$ ${money(chosenPlan.price)} ${chosenPlan.interval === 'year' ? 'por ano' : 'por mês'}. Crie sua conta e vá direto para o pagamento.` : 'Crie sua conta e escolha seu plano · 7 dias de garantia') : 'Bem-vindo de volta ao Lyvo'}
               </div>
             </div>
 

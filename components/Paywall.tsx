@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  CHECKOUT_FLAG, OlimpoCheckoutModal, PER, brl, routesFor, useBillingConfig, useProfileBasics, useStartCheckout,
+  takePlanIntent, CHECKOUT_FLAG, OlimpoCheckoutModal, PER, brl, routesFor, useBillingConfig, useProfileBasics, useStartCheckout,
   verifyPayment, visiblePlans,
 } from "./Checkout";
 
@@ -9,7 +9,7 @@ type Props = {
 };
 
 export default function Paywall({ onLogout }: Props) {
-  const { cfg } = useBillingConfig();
+  const { cfg, loaded } = useBillingConfig();
   const profile = useProfileBasics();
   const { start, olimpoPlan, closeOlimpo } = useStartCheckout(cfg);
   const [checking, setChecking] = useState(false);
@@ -41,6 +41,17 @@ export default function Paywall({ onLogout }: Props) {
   }, []);
 
   const plans = visiblePlans(cfg);
+
+  // veio da landing com um plano escolhido: vai direto para o pagamento desse plano
+  useEffect(() => {
+    if (!loaded) return;
+    const intent = takePlanIntent();
+    if (!intent) return;
+    const list = visiblePlans(cfg);
+    const plan = list.find((p) => p.id === intent) || list.find((p) => p.highlight) || list[0];
+    if (plan) start(plan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-gray-50 p-6">
