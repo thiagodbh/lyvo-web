@@ -65,169 +65,107 @@ const DynamicManualEntryModal: React.FC<{
   // Lista reserva para receitas (Income)
   const incomeCategories = INCOME_CATEGORIES;
 
-  const primaryColor = type === 'EXPENSE' ? '#3A86FF' : type === 'INCOME' ? '#7AE582' : '#3A86FF';
+  const accent = type === 'EXPENSE' ? '#EF4444' : type === 'INCOME' ? '#10B981' : '#3A86FF';
+  const cardSectionRef = React.useRef<HTMLDivElement>(null);
+  const pickPayment = (m: string) => {
+    setPaymentMethod(m);
+    // cartão: leva a escolha do cartão e das parcelas para a área visível
+    if (m === 'Cartão de Crédito') setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 60);
+  };
+  const valueNum = parseFloat(String(value).replace(',', '.')) || 0;
+  const nInst = parseInt(installments, 10) || 1;
+  const label = 'text-[11px] font-bold uppercase tracking-wide text-gray-500';
+  const field = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold text-gray-900 outline-none focus:border-[#3A86FF]';
+  const chip = (on: boolean) => `shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${on ? 'bg-[#3A86FF] text-white shadow-sm' : 'bg-gray-100 text-gray-600'}`;
+  const save = () => { if (!invalidValue) onSave({ type, value: String(value).replace(',', '.'), description, category, date, time, paymentMethod, cardId, installments }); };
 
   return (
-    <div className="absolute inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
-      <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden border border-gray-100">
-        <div className="p-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/30">
-          <h3 className="font-poppins font-black text-gray-900 text-lg uppercase tracking-tight">
-            {type === 'EXPENSE' ? 'Nova Despesa' : type === 'INCOME' ? 'Nova Receita' : 'Novo Evento'}
-          </h3>
-          <button onClick={onClose} className="p-2 bg-white rounded-full text-gray-400 hover:text-gray-600 shadow-sm">
-            <X className="w-4 h-4" />
-          </button>
+    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center sm:px-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()}
+        className="flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        style={{ maxHeight: 'min(92dvh, 720px)' }}>
+        {/* topo */}
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+            <h3 className="font-poppins text-base font-bold text-gray-900">{type === 'EXPENSE' ? 'Nova despesa' : type === 'INCOME' ? 'Nova receita' : 'Novo evento'}</h3>
+          </div>
+          <button onClick={onClose} aria-label="Fechar" className="rounded-full bg-gray-100 p-2 text-gray-500"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="p-8 space-y-6 overflow-y-auto max-h-[65vh]">
+        {/* corpo (rola só se precisar) */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pb-4">
           {type !== 'EVENT' ? (
-            <div className="flex items-center justify-between group bg-gray-50/50 p-4 rounded-2xl border border-gray-100/50">
-              <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Valor</label>
-              <div className="flex items-center text-gray-900">
-                <span className="font-black text-2xl mr-1">R$</span>
-                <input
-                  type="number"
-                  value={value}
-                  onChange={e => setValue(e.target.value)}
-                  className="w-32 text-right text-3xl outline-none bg-transparent font-black text-gray-900"
-                  placeholder="0,00"
-                />
-              </div>
+            <div className="flex items-baseline justify-center gap-1 rounded-2xl bg-gray-50 py-2">
+              <span className="text-xl font-bold text-gray-400">R$</span>
+              <input type="number" inputMode="decimal" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00"
+                className="w-40 bg-transparent text-center text-3xl font-black text-gray-900 outline-none placeholder:text-gray-300" />
             </div>
-          ) : (
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60 ml-1">Título</label>
-              <input
-                type="text"
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-100 p-4 rounded-2xl font-black text-sm text-gray-900 outline-none"
-              />
+          ) : null}
+
+          <div className={type !== 'EVENT' ? 'grid grid-cols-2 gap-3' : ''}>
+          <div className="min-w-0 space-y-1">
+            <label className={label}>{type === 'EVENT' ? 'Título' : 'Descrição'}</label>
+            <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === 'EVENT' ? 'Ex.: Dentista' : type === 'INCOME' ? 'Ex.: Salário' : 'Ex.: Mercado'} className={field} />
+          </div>
+
+          {type !== 'EVENT' && (
+            <div className="min-w-0 space-y-1">
+              <label className={label}>Categoria</label>
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
+                {(type === 'EXPENSE' ? availableCategories : incomeCategories).map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+              </select>
             </div>
           )}
+          </div>
 
-          <div className="space-y-5">
-            {type !== 'EVENT' && (
-              <div className="flex items-center justify-between">
-                <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Descrição</label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  className="flex-1 max-w-[180px] text-right text-sm outline-none bg-transparent font-black text-gray-900"
-                />
-              </div>
-            )}
-
-            {type !== 'EVENT' && (
-              <div className="flex items-center justify-between">
-                <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Categoria</label>
-                <select
-  value={category}
-  onChange={e => setCategory(e.target.value)}
-  className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-2 text-[11px] font-black text-gray-900 outline-none"
->
-  {/* AJUSTE: Mapeando categorias dinâmicas da sua store */}
-  {(type === 'EXPENSE' ? availableCategories : incomeCategories).map(cat => (
-    <option key={cat} value={cat}>{cat}</option>
-  ))}
-</select>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Data</label>
-              <input
-                type="date"
-                value={date}
-                onChange={e => setDate(e.target.value)}
-                className="text-right text-sm font-black text-gray-900 outline-none bg-transparent"
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Horário</label>
-              <input
-                type="time"
-                value={time}
-                onChange={e => setTime(e.target.value)}
-                className="text-right text-sm font-black text-gray-900 outline-none bg-transparent"
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1"><label className={label}>Data</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} /></div>
+            <div className="space-y-1"><label className={label}>Horário</label><input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} /></div>
           </div>
 
           {type === 'EXPENSE' && (
-            <div className="space-y-4 pt-4 border-t border-gray-50">
-              <label className="text-[10px] font-black text-gray-900 uppercase tracking-widest opacity-60">Pagamento</label>
+            <div className="space-y-2">
+              <label className={label}>Como pagou</label>
               <div className="grid grid-cols-3 gap-2">
-                {['Dinheiro', 'PIX', 'Cartão de Crédito'].map(m => (
-                  <button
-                    key={m}
-                    onClick={() => setPaymentMethod(m)}
-                    className={`py-3 text-[9px] font-black uppercase rounded-xl transition-all ${
-                      paymentMethod === m ? 'bg-[#3A86FF] text-white' : 'bg-gray-50 text-gray-400'
-                    }`}
-                  >
-                    {m}
-                  </button>
+                {[['Dinheiro', 'Dinheiro'], ['PIX', 'Pix'], ['Cartão de Crédito', 'Cartão']].map(([m, l]) => (
+                  <button key={m} type="button" onClick={() => pickPayment(m)} className={`rounded-xl py-2.5 text-xs font-bold transition ${paymentMethod === m ? 'bg-[#3A86FF] text-white shadow-sm' : 'bg-gray-100 text-gray-600'}`}>{l}</button>
                 ))}
               </div>
             </div>
           )}
 
           {isCredit && (
-            <div className="space-y-5 pt-6 mt-6 border-t border-gray-100 bg-blue-50/30 p-4 rounded-3xl">
-              <label className="block text-[10px] font-black text-gray-900 uppercase ml-1 opacity-60">Cartão de Crédito</label>
-              <select
-                value={cardId}
-                onChange={e => setCardId(e.target.value)}
-                className="w-full bg-white border border-gray-100 rounded-2xl p-4 text-xs font-black text-gray-900 outline-none"
-              >
-                {store.creditCards.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-black text-gray-900 uppercase opacity-60">Parcelas</label>
-                  <select
-                    value={installments}
-                    onChange={e => setInstallments(e.target.value)}
-                    className="w-full bg-white border border-gray-100 rounded-2xl p-3 text-xs font-black text-gray-900"
-                  >
-                    {[1, 2, 3, 4, 6, 10, 12].map(n => (
-                      <option key={n} value={n.toString()}>
-                        {n}x
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-black text-gray-900 uppercase opacity-60">Ciclo Mensal</label>
-                  <div className="bg-gray-100/50 p-3 rounded-2xl text-[10px] font-black text-gray-400 text-center uppercase tracking-tighter">
-                    Automático
+            <div ref={cardSectionRef} className="space-y-3 rounded-2xl bg-blue-50/60 p-3">
+              {store.creditCards.length ? (
+                <>
+                  <div className="space-y-1.5">
+                    <label className={label}>Cartão</label>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {store.creditCards.map((c) => <button key={c.id} type="button" onClick={() => setCardId(c.id)} className={chip(cardId === c.id)}>💳 {c.name}</button>)}
+                    </div>
                   </div>
-                </div>
-              </div>
+                  <div className="space-y-1.5">
+                    <label className={label}>Parcelas</label>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {[1, 2, 3, 4, 5, 6, 10, 12].map((n) => <button key={n} type="button" onClick={() => { setInstallments(String(n)); setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 30); }} className={chip(nInst === n)}>{n === 1 ? 'À vista' : `${n}x`}</button>)}
+                    </div>
+                    {nInst > 1 && valueNum > 0 && <p className="text-xs font-semibold text-blue-800">{nInst}x de R$ {(valueNum / nInst).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, cada uma na fatura certa</p>}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs font-semibold text-blue-900">Você ainda não tem cartão cadastrado. Cadastre em Finanças → Meus Cartões para separar as faturas.</p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="p-8 flex space-x-3 bg-white border-t border-gray-50">
-          <button
-            onClick={() => { if (!invalidValue) onSave({ type, value: String(value).replace(',', '.'), description, category, date, time, paymentMethod, cardId, installments }); }}
-            disabled={invalidValue}
-            style={{ backgroundColor: primaryColor }}
-            className="flex-[4] disabled:opacity-40 text-white py-4 rounded-2xl font-poppins font-black text-sm uppercase tracking-widest active:scale-95 transition-all shadow-xl"
-          >
-            Confirmar
-          </button>
-          <button onClick={onClose} className="flex-1 bg-gray-100 text-gray-400 py-4 rounded-2xl flex items-center justify-center font-black">
-            X
+        {/* rodapé fixo */}
+        <div className="flex gap-2 border-t border-gray-100 bg-white px-5 pt-3" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
+          <button onClick={onClose} className="rounded-2xl bg-gray-100 px-5 py-3.5 text-sm font-bold text-gray-600">Cancelar</button>
+          <button onClick={save} disabled={invalidValue} style={{ backgroundColor: accent }}
+            className="flex-1 rounded-2xl py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[.98] disabled:opacity-40">
+            Salvar
           </button>
         </div>
       </div>
@@ -459,8 +397,8 @@ const ChatInterface: React.FC = () => {
       </div>
 
       {/* Input Section */}
-      <div data-tour="chat-input" className="bg-white p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] flex items-center space-x-2 sticky bottom-0 z-20 shrink-0 pb-[env(safe-area-inset-bottom)]">
-        <div className="flex-1 bg-gray-100 rounded-full flex items-center px-4 py-1 border border-gray-100">
+      <div data-tour="chat-input" className="bg-white px-3 pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] flex items-center gap-2 sticky bottom-0 z-20 shrink-0" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        <div className="min-w-0 flex-1 bg-gray-100 rounded-full flex items-center pl-3 pr-1 border border-gray-100">
              <input 
               ref={chatInputRef}
               type="text" 
@@ -468,9 +406,9 @@ const ChatInterface: React.FC = () => {
               onChange={(e) => setInputText(e.target.value)} 
               onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
               placeholder="Digite ou use áudio/câmera..."
-              className="flex-1 bg-transparent px-2 py-3 outline-none text-gray-900 text-base font-medium" 
+              className="min-w-0 flex-1 bg-transparent px-1 py-3 outline-none text-gray-900 text-base font-medium" 
             />
-            <div data-tour="chat-media" className="flex items-center space-x-1 text-gray-400">
+            <div data-tour="chat-media" className="flex shrink-0 items-center text-gray-400">
                 <button 
                   onClick={() => cameraInputRef.current?.click()} 
                   className="p-2 hover:text-[#3A86FF] transition-colors"
@@ -493,7 +431,7 @@ const ChatInterface: React.FC = () => {
                 </button>
             </div>
         </div>
-        <button onClick={() => handleSendMessage()} disabled={!inputText.trim()} className={`p-4 rounded-full shadow-lg transition-all active:scale-90 ${inputText.trim() ? 'bg-[#3A86FF] text-white' : 'bg-gray-200 text-gray-400'}`}>
+        <button onClick={() => handleSendMessage()} disabled={!inputText.trim()} aria-label="Enviar" className={`shrink-0 p-3.5 rounded-full shadow-lg transition-all active:scale-90 ${inputText.trim() ? 'bg-[#3A86FF] text-white' : 'bg-gray-200 text-gray-400'}`}>
             <Send className="w-5 h-5" />
         </button>
       </div>
