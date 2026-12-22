@@ -6,6 +6,7 @@ import { store } from "../services/firestoreStore";
 import { CalendarEvent, CalendarConnection, CalendarCategory } from '../types';
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { getApp } from "firebase/app";
+import Sheet, { SheetActions, SheetChoice, Field, sheetField, sheetChip } from './ui/Sheet';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const isSameDate = (a: Date, b: Date) =>
@@ -862,157 +863,122 @@ const AgendaView: React.FC = () => {
 
                   {/* Modal Criar/Editar Evento */}
                   {showEditModal && editingEvent && (
-                          <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                                    <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
-                                                <div className="flex justify-between items-center mb-5">
-                                                              <h2 className="text-xl font-bold text-gray-800">{editingEvent.id ? 'Editar Evento' : 'Novo Evento'}</h2>
-                                                              <button onClick={() => { setShowEditModal(false); setEditingEvent(null); }}
-                                                                                  className="p-2 bg-gray-100 rounded-full text-gray-500 hover:bg-gray-200 transition-colors">
-                                                                              <X className="w-5 h-5" />
-                                                              </button>
-                                                </div>
-                                                <div className="space-y-3">
-                                                              <input type="text" placeholder="Titulo do evento"
-                                                                                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:border-blue-400 text-gray-800"
-                                                                                  value={editingEvent.title || ''}
-                                                                                  onChange={e => setEditingEvent({ ...editingEvent, title: e.target.value })} />
-                                                
-                                                              <div className="flex gap-2">
-                                                                  {(['EVENT', 'TASK', 'REMINDER'] as const).map(t => (
-                                                <button key={t} onClick={() => setEditingEvent({ ...editingEvent, type: t })}
-                                                                        className={`flex-1 py-2 text-xs font-bold rounded-lg border transition-all ${editingEvent.type === t ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-500 border-gray-200 hover:border-blue-300'}`}>
-                                                    {t === 'EVENT' ? 'Evento' : t === 'TASK' ? 'Tarefa' : 'Lembrete'}
-                                                </button>
-                                              ))}
-                                                              </div>
-                                                
-                                                              {/* Concluído */}
-                                                              <button type="button"
-                                                                onClick={() => setEditingEvent({ ...editingEvent, completed: !(editingEvent as any).completed } as any)}
-                                                                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl border transition-colors text-left ${(editingEvent as any).completed ? 'bg-green-50 border-green-300' : 'bg-gray-50 border-gray-200'}`}>
-                                                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${(editingEvent as any).completed ? 'bg-green-500 border-green-500' : 'border-gray-300'}`}>
-                                                                  {(editingEvent as any).completed && <span className="text-white text-[10px] font-bold leading-none">✓</span>}
-                                                                </div>
-                                                                <span className={`text-sm font-medium ${(editingEvent as any).completed ? 'text-green-700' : 'text-gray-500'}`}>
-                                                                  {(editingEvent as any).completed ? 'Concluído' : 'Marcar como concluído'}
-                                                                </span>
-                                                              </button>
-
-                                                              {/* Categoria */}
-                                                              {categories.length > 0 && (
-                                                                <div>
-                                                                  <label className="text-[10px] font-bold text-gray-400 uppercase ml-1 mb-1 block">Categoria</label>
-                                                                  <select
-                                                                    className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:border-blue-400 text-gray-800 text-sm"
-                                                                    value={(editingEvent as any).categoryId || ''}
-                                                                    onChange={e => setEditingEvent({ ...editingEvent, categoryId: e.target.value || undefined } as any)}>
-                                                                    <option value="">Nenhuma</option>
-                                                                    {categories.map(cat => (
-                                                                      <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                                                    ))}
-                                                                  </select>
-                                                                </div>
-                                                              )}
-
-                                                              {/* Cor do evento */}
-                                                              <div>
-                                                                <label className="text-[10px] font-bold text-gray-400 uppercase ml-1 mb-1 block">Cor</label>
-                                                                <div className="flex gap-2 flex-wrap px-1">
-                                                                  {COLOR_OPTIONS.map(c => (
-                                                                    <button key={c.id} type="button"
-                                                                      onClick={() => setEditingEvent({ ...editingEvent, color: c.hex })}
-                                                                      className={`w-7 h-7 rounded-full ${c.bg} transition-all ${(editingEvent as any).color === c.hex ? `ring-2 ring-offset-2 ${c.ring}` : 'opacity-70 hover:opacity-100'}`} />
-                                                                  ))}
-                                                                </div>
-                                                              </div>
-
-                                                              <input type="text" placeholder="Localizacao (opcional)"
-                                                                                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:border-blue-400 text-gray-800"
-                                                                                  value={(editingEvent as any).location || ''}
-                                                                                  onChange={e => setEditingEvent({ ...editingEvent, location: e.target.value } as any)} />
-                                                
-                                                              <input type="datetime-local"
-                                                                                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:border-blue-400 text-gray-800"
-                                                                                  value={editingEvent.dateTime ? toLocalDatetimeInput(editingEvent.dateTime) : ''}
-                                                                                  onChange={e => setEditingEvent({ ...editingEvent, dateTime: new Date(e.target.value).toISOString() })} />
-                                                
-                                                              {/* Lembrete */}
-                                                              <select
-                                                                className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:border-blue-400 text-gray-800"
-                                                                value={editingEvent.reminderMinutes ?? ''}
-                                                                onChange={e => setEditingEvent({ ...editingEvent, reminderMinutes: e.target.value !== '' ? parseInt(e.target.value) : undefined })}>
-                                                                <option value="">🔔 Sem lembrete</option>
-                                                                <option value="5">🔔 5 minutos antes</option>
-                                                                <option value="15">🔔 15 minutos antes</option>
-                                                                <option value="30">🔔 30 minutos antes</option>
-                                                                <option value="60">🔔 1 hora antes</option>
-                                                                <option value="120">🔔 2 horas antes</option>
-                                                                <option value="1440">🔔 1 dia antes</option>
-                                                              </select>
-
-                                                    {/* Recorrencia semanal */}
-                                                              <div>
-                                                                              <label className="text-[10px] font-bold text-gray-400 uppercase ml-1">Repetir Semanalmente</label>
-                                                                              <div className="flex justify-between mt-1 px-1">
-                                                                                  {[{ l: 'D', v: 0 }, { l: 'S', v: 1 }, { l: 'T', v: 2 }, { l: 'Q', v: 3 }, { l: 'Q', v: 4 }, { l: 'S', v: 5 }, { l: 'S', v: 6 }].map((day) => {
-                                                  const isSel = (editingEvent as any).recurringDays?.includes(day.v);
-                                                  return (
-                                                                            <button key={day.v} type="button"
-                                                                                                        onClick={() => {
-                                                                                                                                      const cur = (editingEvent as any).recurringDays || [];
-                                                                                                                                      const next = isSel ? cur.filter((d: number) => d !== day.v) : [...cur, day.v];
-                                                                                                                                      setEditingEvent({ ...editingEvent, recurringDays: next } as any);
-                                                                                                            }}
-                                                                                                        className={`w-8 h-8 rounded-full text-[10px] font-bold transition-all border ${isSel ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100'}`}>
-                                                                                {day.l}
-                                                                            </button>
-                                                                          );
-                          })}
-                                                                              </div>
-                                                              </div>
-                                                
-                                                              <div className="flex gap-3 pt-2">
-                                                                  {editingEvent.id && (
-                                                <button onClick={() => handleDelete(editingEvent.id!)}
-                                                                        className="px-5 py-3 rounded-xl bg-red-50 text-red-500 font-bold hover:bg-red-100 transition-colors">
-                                                                    Excluir
-                                                </button>
-                                                                              )}
-                                                                              <button onClick={handleSaveEvent}
-                                                                                                    className="flex-1 bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md hover:bg-blue-700 transition-colors">
-                                                                                                Salvar
-                                                                              </button>
-                                                              </div>
-                                                </div>
-                                    </div>
+                    <Sheet title={editingEvent.id ? 'Editar evento' : 'Novo evento'} dot="#3A86FF" onClose={() => { setShowEditModal(false); setEditingEvent(null); }}
+                      footer={editingEvent.id
+                        ? <div className="flex gap-2">
+                            <button type="button" onClick={() => handleDelete(editingEvent.id!)} className="rounded-2xl bg-red-50 px-5 py-3.5 text-sm font-bold text-red-500">Excluir</button>
+                            <button type="button" onClick={handleSaveEvent} className="flex-1 rounded-2xl bg-lyvo-primary py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-lyvo-dark active:scale-[.98]">Salvar</button>
                           </div>
-                    )}
+                        : <SheetActions onCancel={() => { setShowEditModal(false); setEditingEvent(null); }} onConfirm={handleSaveEvent} />}>
+                      <Field label="Título">
+                        <input type="text" placeholder="Ex.: Dentista" className={sheetField} value={editingEvent.title || ''}
+                          onChange={e => setEditingEvent({ ...editingEvent, title: e.target.value })} />
+                      </Field>
+
+                      <Field label="Tipo">
+                        <div className="grid grid-cols-3 gap-2 pt-0.5">
+                          {(['EVENT', 'TASK', 'REMINDER'] as const).map(t => (
+                            <button key={t} type="button" onClick={() => setEditingEvent({ ...editingEvent, type: t })} className={`${sheetChip(editingEvent.type === t)} py-2.5`}>
+                              {t === 'EVENT' ? 'Evento' : t === 'TASK' ? 'Tarefa' : 'Lembrete'}
+                            </button>
+                          ))}
+                        </div>
+                      </Field>
+
+                      <Field label="Data e hora">
+                        <input type="datetime-local" className={sheetField}
+                          value={editingEvent.dateTime ? toLocalDatetimeInput(editingEvent.dateTime) : ''}
+                          onChange={e => setEditingEvent({ ...editingEvent, dateTime: new Date(e.target.value).toISOString() })} />
+                      </Field>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field label="Lembrete">
+                          <select className={sheetField} value={editingEvent.reminderMinutes ?? ''}
+                            onChange={e => setEditingEvent({ ...editingEvent, reminderMinutes: e.target.value !== '' ? parseInt(e.target.value) : undefined })}>
+                            <option value="">Sem lembrete</option>
+                            <option value="5">5 min antes</option>
+                            <option value="15">15 min antes</option>
+                            <option value="30">30 min antes</option>
+                            <option value="60">1 hora antes</option>
+                            <option value="120">2 horas antes</option>
+                            <option value="1440">1 dia antes</option>
+                          </select>
+                        </Field>
+                        {categories.length > 0 ? (
+                          <Field label="Categoria">
+                            <select className={sheetField} value={(editingEvent as any).categoryId || ''}
+                              onChange={e => setEditingEvent({ ...editingEvent, categoryId: e.target.value || undefined } as any)}>
+                              <option value="">Nenhuma</option>
+                              {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                            </select>
+                          </Field>
+                        ) : (
+                          <Field label="Local">
+                            <input type="text" placeholder="Opcional" className={sheetField} value={(editingEvent as any).location || ''}
+                              onChange={e => setEditingEvent({ ...editingEvent, location: e.target.value } as any)} />
+                          </Field>
+                        )}
+                      </div>
+
+                      {categories.length > 0 && (
+                        <Field label="Local">
+                          <input type="text" placeholder="Opcional" className={sheetField} value={(editingEvent as any).location || ''}
+                            onChange={e => setEditingEvent({ ...editingEvent, location: e.target.value } as any)} />
+                        </Field>
+                      )}
+
+                      <Field label="Repetir toda semana">
+                        <div className="flex justify-between gap-1 pt-0.5">
+                          {[{ l: 'D', v: 0 }, { l: 'S', v: 1 }, { l: 'T', v: 2 }, { l: 'Q', v: 3 }, { l: 'Q', v: 4 }, { l: 'S', v: 5 }, { l: 'S', v: 6 }].map((day) => {
+                            const isSel = (editingEvent as any).recurringDays?.includes(day.v);
+                            return (
+                              <button key={day.v} type="button"
+                                onClick={() => {
+                                  const cur = (editingEvent as any).recurringDays || [];
+                                  const next = isSel ? cur.filter((d: number) => d !== day.v) : [...cur, day.v];
+                                  setEditingEvent({ ...editingEvent, recurringDays: next } as any);
+                                }}
+                                className={`h-9 w-9 rounded-full text-xs font-bold transition ${isSel ? 'bg-lyvo-primary text-white' : 'bg-gray-100 text-gray-500'}`}>
+                                {day.l}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </Field>
+
+                      <Field label="Cor">
+                        <div className="flex flex-wrap gap-2 px-1 pt-1">
+                          {COLOR_OPTIONS.map(c => (
+                            <button key={c.id} type="button" aria-label={c.id}
+                              onClick={() => setEditingEvent({ ...editingEvent, color: c.hex })}
+                              className={`h-7 w-7 rounded-full ${c.bg} transition-all ${(editingEvent as any).color === c.hex ? `ring-2 ring-offset-2 ${c.ring}` : 'opacity-70 hover:opacity-100'}`} />
+                          ))}
+                        </div>
+                      </Field>
+
+                      <button type="button"
+                        onClick={() => setEditingEvent({ ...editingEvent, completed: !(editingEvent as any).completed } as any)}
+                        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${(editingEvent as any).completed ? 'border-green-300 bg-green-50' : 'border-gray-200 bg-white'}`}>
+                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${(editingEvent as any).completed ? 'border-green-500 bg-green-500' : 'border-gray-300'}`}>
+                          {(editingEvent as any).completed && <span className="text-[10px] font-bold leading-none text-white">✓</span>}
+                        </span>
+                        <span className={`text-sm font-semibold ${(editingEvent as any).completed ? 'text-green-700' : 'text-gray-600'}`}>
+                          {(editingEvent as any).completed ? 'Concluído' : 'Marcar como concluído'}
+                        </span>
+                      </button>
+                    </Sheet>
+                  )}
                   {/* Modal exclusão recorrente */}
                   {showDeleteRecurringModal && (
-                          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-                                    <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-                                                <h3 className="text-lg font-bold text-gray-800 mb-1">Evento recorrente</h3>
-                                                <p className="text-sm text-gray-500 mb-5">Este evento se repete. O que deseja excluir?</p>
-                                                <div className="space-y-3">
-                                                              <button onClick={() => handleDeleteRecurring('THIS')}
-                                                                                  className="w-full py-3 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors">
-                                                                              Só este dia
-                                                              </button>
-                                                              <button onClick={() => handleDeleteRecurring('FORWARD')}
-                                                                                  className="w-full py-3 rounded-xl border border-orange-200 text-orange-700 font-medium hover:bg-orange-50 transition-colors">
-                                                                              Este e os seguintes
-                                                              </button>
-                                                              <button onClick={() => handleDeleteRecurring('ALL')}
-                                                                                  className="w-full py-3 rounded-xl bg-red-500 text-white font-bold hover:bg-red-600 transition-colors">
-                                                                              Todos os eventos
-                                                              </button>
-                                                              <button onClick={() => setShowDeleteRecurringModal(false)}
-                                                                                  className="w-full py-3 text-gray-400 font-medium">
-                                                                              Cancelar
-                                                              </button>
-                                                </div>
-                                    </div>
-                          </div>
+                    <Sheet title="Evento que se repete" subtitle="O que você quer excluir?" onClose={() => setShowDeleteRecurringModal(false)} z={1020}
+                      footer={<div className="space-y-2">
+                        <SheetChoice tone="dark" onClick={() => handleDeleteRecurring('THIS')}>Só este dia</SheetChoice>
+                        <SheetChoice tone="danger" onClick={() => handleDeleteRecurring('FORWARD')}>Este e os seguintes</SheetChoice>
+                        <SheetChoice tone="danger" onClick={() => handleDeleteRecurring('ALL')}>Todos os eventos da série</SheetChoice>
+                        <SheetChoice tone="muted" onClick={() => setShowDeleteRecurringModal(false)}>Cancelar</SheetChoice>
+                      </div>}>
+                      <p className="text-sm text-gray-600">Os outros dias da série continuam como estão, a não ser que você escolha excluir todos.</p>
+                    </Sheet>
                   )}
               </div>
             );

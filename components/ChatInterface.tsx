@@ -6,8 +6,24 @@ import { store } from '../services/firestoreStore';
 import { answerQuery } from '../services/assistantQuery';
 import { findGoal, progress as goalProgress } from '../services/goals';
 import WhatsAppConnect from './WhatsAppConnect';
+import Sheet, { SheetActions, Field, sheetField, sheetChip } from './ui/Sheet';
 import { auth, db } from '../services/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function savedMessage(d: any): string {
+  if (d.type === 'EVENT') {
+    const [y, m, day] = String(d.date || '').split('-');
+    return `✅ Evento salvo: ${d.description || d.title || 'Novo evento'}${day ? ` em ${day}/${m}` : ''}${d.time ? ` às ${d.time}` : ''}.`;
+  }
+  const v = parseFloat(d.value) || 0;
+  const what = d.type === 'INCOME' ? 'Receita' : 'Despesa';
+  const inst = d.paymentMethod === 'Cartão de Crédito' ? parseInt(d.installments || '1', 10) : 1;
+  const desc = d.description ? ` em ${d.description}` : '';
+  return inst > 1
+    ? `✅ ${what} de ${brl(v)}${desc} salva em ${inst}x de ${brl(v / inst)}.`
+    : `✅ ${what} de ${brl(v)}${desc} salva.`;
+}
 
 /** Saudação curta, pelo horário e pelo primeiro nome. */
 function greeting(name?: string) {
@@ -75,111 +91,79 @@ const DynamicManualEntryModal: React.FC<{
   };
   const valueNum = parseFloat(String(value).replace(',', '.')) || 0;
   const nInst = Math.min(72, Math.max(1, parseInt(installments, 10) || 1));
-  const label = 'text-[11px] font-bold uppercase tracking-wide text-gray-500';
-  const field = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold text-gray-900 outline-none focus:border-[#3A86FF]';
-  const chip = (on: boolean) => `shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${on ? 'bg-[#3A86FF] text-white shadow-sm' : 'bg-gray-100 text-gray-600'}`;
   const save = () => { if (!invalidValue) onSave({ type, value: String(value).replace(',', '.'), description, category, date, time, paymentMethod, cardId, installments: String(nInst) }); };
+  const scrollToCard = () => setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 30);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center sm:px-4" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
-        style={{ maxHeight: 'min(92dvh, 720px)' }}>
-        {/* topo */}
-        <div className="flex items-center justify-between px-5 pb-2 pt-4">
-          <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
-            <h3 className="font-poppins text-base font-bold text-gray-900">{type === 'EXPENSE' ? 'Nova despesa' : type === 'INCOME' ? 'Nova receita' : 'Novo evento'}</h3>
-          </div>
-          <button onClick={onClose} aria-label="Fechar" className="rounded-full bg-gray-100 p-2 text-gray-500"><X className="h-4 w-4" /></button>
+    <Sheet title={type === 'EXPENSE' ? 'Nova despesa' : type === 'INCOME' ? 'Nova receita' : 'Novo evento'} dot={accent} onClose={onClose}
+      footer={<SheetActions onCancel={onClose} onConfirm={save} disabled={invalidValue} />}>
+      {type !== 'EVENT' && (
+        <div className="flex items-baseline justify-center gap-1 rounded-2xl bg-gray-50 py-2">
+          <span className="text-xl font-bold text-gray-400">R$</span>
+          <input type="number" inputMode="decimal" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00"
+            className="w-40 bg-transparent text-center text-3xl font-black text-gray-900 outline-none placeholder:text-gray-300" />
         </div>
+      )}
 
-        {/* corpo (rola só se precisar) */}
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pb-4">
-          {type !== 'EVENT' ? (
-            <div className="flex items-baseline justify-center gap-1 rounded-2xl bg-gray-50 py-2">
-              <span className="text-xl font-bold text-gray-400">R$</span>
-              <input type="number" inputMode="decimal" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00"
-                className="w-40 bg-transparent text-center text-3xl font-black text-gray-900 outline-none placeholder:text-gray-300" />
-            </div>
-          ) : null}
-
-          <div className={type !== 'EVENT' ? 'grid grid-cols-2 gap-3' : ''}>
-          <div className="min-w-0 space-y-1">
-            <label className={label}>{type === 'EVENT' ? 'Título' : 'Descrição'}</label>
-            <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === 'EVENT' ? 'Ex.: Dentista' : type === 'INCOME' ? 'Ex.: Salário' : 'Ex.: Mercado'} className={field} />
-          </div>
-
-          {type !== 'EVENT' && (
-            <div className="min-w-0 space-y-1">
-              <label className={label}>Categoria</label>
-              <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
-                {(type === 'EXPENSE' ? availableCategories : incomeCategories).map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-              </select>
-            </div>
-          )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1"><label className={label}>Data</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} /></div>
-            <div className="space-y-1"><label className={label}>Horário</label><input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={field} /></div>
-          </div>
-
-          {type === 'EXPENSE' && (
-            <div className="space-y-2">
-              <label className={label}>Como pagou</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[['Dinheiro', 'Dinheiro'], ['PIX', 'Pix'], ['Cartão de Crédito', 'Cartão']].map(([m, l]) => (
-                  <button key={m} type="button" onClick={() => pickPayment(m)} className={`rounded-xl py-2.5 text-xs font-bold transition ${paymentMethod === m ? 'bg-[#3A86FF] text-white shadow-sm' : 'bg-gray-100 text-gray-600'}`}>{l}</button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {isCredit && (
-            <div ref={cardSectionRef} className="space-y-3 rounded-2xl bg-blue-50/60 p-3">
-              {store.creditCards.length ? (
-                <>
-                  <div className="space-y-1.5">
-                    <label className={label}>Cartão</label>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {store.creditCards.map((c) => <button key={c.id} type="button" onClick={() => setCardId(c.id)} className={chip(cardId === c.id)}>💳 {c.name}</button>)}
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className={label}>Parcelas</label>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {Array.from({ length: 12 }, (_, k) => k + 1).map((n) => <button key={n} type="button" onClick={() => { setInstallments(String(n)); setCustomInst(false); setTimeout(() => cardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 30); }} className={chip(!customInst && nInst === n)}>{n === 1 ? 'À vista' : `${n}x`}</button>)}
-                      <button type="button" onClick={() => { setCustomInst(true); setInstallments(nInst > 12 ? String(nInst) : '18'); }} className={chip(customInst)}>Mais…</button>
-                    </div>
-                    {customInst && (
-                      <div className="flex items-center gap-2">
-                        <input type="number" inputMode="numeric" min={2} max={72} value={installments} autoFocus
-                          onChange={(e) => setInstallments(e.target.value.replace(/\D/g, '').slice(0, 2))}
-                          className="w-20 rounded-xl border border-gray-200 bg-white px-3 py-2 text-center text-sm font-bold text-gray-900 outline-none focus:border-[#3A86FF]" />
-                        <span className="text-xs font-semibold text-gray-600">parcelas (até 72)</span>
-                      </div>
-                    )}
-                    {nInst > 1 && valueNum > 0 && <p className="text-xs font-semibold text-blue-800">{nInst}x de R$ {(valueNum / nInst).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, cada uma na fatura certa</p>}
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs font-semibold text-blue-900">Você ainda não tem cartão cadastrado. Cadastre em Finanças → Meus Cartões para separar as faturas.</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* rodapé fixo */}
-        <div className="flex gap-2 border-t border-gray-100 bg-white px-5 pt-3" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
-          <button onClick={onClose} className="rounded-2xl bg-gray-100 px-5 py-3.5 text-sm font-bold text-gray-600">Cancelar</button>
-          <button onClick={save} disabled={invalidValue}
-            className="flex-1 rounded-2xl bg-lyvo-primary hover:bg-lyvo-dark py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[.98] disabled:opacity-40">
-            Salvar
-          </button>
-        </div>
+      <div className={type !== 'EVENT' ? 'grid grid-cols-2 gap-3' : ''}>
+        <Field label={type === 'EVENT' ? 'Título' : 'Descrição'}>
+          <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === 'EVENT' ? 'Ex.: Dentista' : type === 'INCOME' ? 'Ex.: Salário' : 'Ex.: Mercado'} className={sheetField} />
+        </Field>
+        {type !== 'EVENT' && (
+          <Field label="Categoria">
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={sheetField}>
+              {(type === 'EXPENSE' ? availableCategories : incomeCategories).map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+          </Field>
+        )}
       </div>
-    </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={sheetField} /></Field>
+        <Field label="Horário"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={sheetField} /></Field>
+      </div>
+
+      {type === 'EXPENSE' && (
+        <Field label="Como pagou">
+          <div className="grid grid-cols-3 gap-2 pt-0.5">
+            {[['Dinheiro', 'Dinheiro'], ['PIX', 'Pix'], ['Cartão de Crédito', 'Cartão']].map(([m, l]) => (
+              <button key={m} type="button" onClick={() => pickPayment(m)} className={`${sheetChip(paymentMethod === m)} py-2.5`}>{l}</button>
+            ))}
+          </div>
+        </Field>
+      )}
+
+      {isCredit && (
+        <div ref={cardSectionRef} className="space-y-3 rounded-2xl bg-teal-50/70 p-3">
+          {store.creditCards.length ? (
+            <>
+              <Field label="Cartão">
+                <div className="flex gap-2 overflow-x-auto pb-1 pt-0.5">
+                  {store.creditCards.map((c) => <button key={c.id} type="button" onClick={() => setCardId(c.id)} className={sheetChip(cardId === c.id)}>💳 {c.name}</button>)}
+                </div>
+              </Field>
+              <Field label="Parcelas">
+                <div className="flex gap-2 overflow-x-auto pb-1 pt-0.5">
+                  {Array.from({ length: 12 }, (_, k) => k + 1).map((n) => <button key={n} type="button" onClick={() => { setInstallments(String(n)); setCustomInst(false); scrollToCard(); }} className={sheetChip(!customInst && nInst === n)}>{n === 1 ? 'À vista' : `${n}x`}</button>)}
+                  <button type="button" onClick={() => { setCustomInst(true); setInstallments(nInst > 12 ? String(nInst) : '18'); }} className={sheetChip(customInst)}>Mais…</button>
+                </div>
+                {customInst && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <input type="number" inputMode="numeric" min={2} max={72} value={installments} autoFocus
+                      onChange={(e) => setInstallments(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                      className={`${sheetField} !w-20 text-center`} />
+                    <span className="text-xs font-semibold text-gray-600">parcelas (até 72)</span>
+                  </div>
+                )}
+                {nInst > 1 && valueNum > 0 && <p className="pt-1 text-xs font-semibold text-teal-800">{nInst}x de R$ {(valueNum / nInst).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, cada uma na fatura certa</p>}
+              </Field>
+            </>
+          ) : (
+            <p className="text-xs font-semibold text-teal-900">Você ainda não tem cartão cadastrado. Cadastre em Finanças → Meus Cartões para separar as faturas.</p>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 };
 
@@ -216,36 +200,53 @@ const ChatInterface: React.FC = () => {
   useEffect(() => { scrollToBottom(); }, [messages]);
 
   // --- Multimodal: Audio Input (Speech Recognition) ---
+  // Voz: uma única sessão por vez. Mostra o texto parcial no campo enquanto a pessoa fala e só envia
+  // UMA mensagem, com a frase final, quando o reconhecimento termina. Tocar no microfone de novo encerra.
+  const recognitionRef = useRef<any>(null);
   const handleAudioInput = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
       alert("Seu navegador não suporta reconhecimento de voz.");
       return;
     }
+    if (recognitionRef.current) { try { recognitionRef.current.stop(); } catch {} return; }
 
     const recognition = new SpeechRecognition();
+    recognitionRef.current = recognition;
     recognition.lang = 'pt-BR';
-    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    let finalText = '';
+    let lastText = '';
+    let failed = false;
 
     recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
-    recognition.onerror = () => {
-        setIsListening(false);
-        alert("Erro ao capturar áudio.");
+    recognition.onresult = (event: any) => {
+      let interim = '';
+      finalText = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const r = event.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      lastText = (finalText + ' ' + interim).replace(/\s+/g, ' ').trim();
+      setInputText(lastText);
     };
-    
-   recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      
-      // DESLIGA O MICROFONE AUTOMATICAMENTE
-      recognition.stop();
+    recognition.onerror = (e: any) => {
+      failed = true;
+      if (e?.error !== 'no-speech' && e?.error !== 'aborted') alert("Não consegui ouvir. Tente de novo ou digite.");
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
       setIsListening(false);
-
-      setInputText(transcript);
-      handleSendMessage(transcript);
+      const text = (finalText.trim() || lastText).trim();
+      if (!failed && text) handleSendMessage(text);
+      else if (!text) setInputText('');
     };
 
-    recognition.start();
+    try { recognition.start(); } catch { recognitionRef.current = null; setIsListening(false); }
   };
 
   // --- Multimodal: Camera Input (Vision) ---
@@ -340,9 +341,7 @@ const ChatInterface: React.FC = () => {
               cardId: store.creditCards.find(c => c.name.toLowerCase().includes(details.cardName?.toLowerCase() || ''))?.id
           });
           
-          if (res.message) {
-            setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: res.message }]);
-          }
+          // A confirmação só entra no chat depois do Salvar (a IA dizia "registrado" antes de salvar).
           setActiveModal(type);
       } else {
           setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: res.message || "Não entendi bem. Tente algo como: \"gastei 50 no mercado\", \"quanto gastei com uber este mês?\" ou \"o que tenho amanhã?\"." }]);
@@ -451,7 +450,10 @@ const ChatInterface: React.FC = () => {
         <DynamicManualEntryModal
           type={activeModal}
           initialData={modalInitialData}
-          onClose={() => { setActiveModal(null); setModalInitialData(null); }}
+          onClose={() => {
+            if (modalInitialData) setMessages((prev) => [...prev, { id: Date.now().toString(), role: 'assistant', content: 'Cancelado. Nada foi salvo.' }]);
+            setActiveModal(null); setModalInitialData(null);
+          }}
           onSave={async (data) => {
             try {
               if (data.type === 'EVENT') {
@@ -486,7 +488,7 @@ const ChatInterface: React.FC = () => {
               setModalInitialData(null);
               setMessages((prev) => [
                 ...prev,
-                { id: Date.now().toString(), role: 'assistant', content: '✅ Registrado com sucesso!' },
+                { id: Date.now().toString(), role: 'assistant', content: savedMessage(data) },
               ]);
             } catch (e) {
               console.error('SAVE ERROR:', e);

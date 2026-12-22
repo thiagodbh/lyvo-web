@@ -279,7 +279,7 @@ const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void
 
       {/* Modal de indicação */}
       {showReferralModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
 
             {/* Cabeçalho do modal */}

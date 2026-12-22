@@ -43,6 +43,7 @@ import SubscriptionsPanel from './SubscriptionsPanel';
 import AnnualReport from './AnnualReport';
 import StatementImport from './StatementImport';
 import { GoalsCard } from './Goals';
+import Sheet, { SheetActions, SheetChoice, Field, sheetField, sheetChip } from './ui/Sheet';
 import { chargesIn, upcomingCardCharges } from '../services/subscriptions';
 import { Transaction, FixedBill, BudgetLimit, Forecast, CreditCard } from '../types';
 
@@ -285,10 +286,10 @@ const FinanceDashboard: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div className="lg:col-span-8 space-y-6">
-                        <div data-tour="fin-goals"><GoalsCard /></div>
-
-                        <div data-tour="fin-bills" className="bg-white p-5 rounded-3xl shadow-sm">
+                    {/* No celular as colunas viram uma lista só (display: contents) e a ordem vem de order-*:
+                        contas fixas → cartões → categorias → metas → assinaturas → receitas previstas → transações */}
+                    <div className="contents lg:col-span-8 lg:block lg:space-y-6">
+                        <div data-tour="fin-bills" className="order-1 bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex items-center justify-between mb-4">
                                 <div className="flex items-center space-x-2">
                                     <CreditCardIcon className="w-5 h-5 text-lyvo-primary" />
@@ -346,9 +347,9 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                        <div data-tour="fin-subs"><SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} /></div>
+                        <div data-tour="fin-subs" className="order-5"><SubscriptionsPanel month={selectedMonth} year={selectedYear} fmt={formatCurrency} onChanged={triggerUpdate} /></div>
 
-                        <div data-tour="fin-cards" className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-cards" className="order-2 bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex justify-between items-center mb-4">
                                 <h2 className="text-lg font-bold text-lyvo-text flex items-center gap-2">
                                     <CreditCardIcon className="w-5 h-5 text-lyvo-primary" />
@@ -425,7 +426,7 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                         <div data-tour="fin-transactions" className="bg-white p-5 rounded-3xl shadow-sm mb-8">
+                         <div data-tour="fin-transactions" className="order-7 bg-white p-5 rounded-3xl shadow-sm lg:mb-8">
                             <h2 className="text-lg font-bold text-lyvo-text">Transações Gerais</h2>
                             <div className="space-y-4 mt-4">
                                 {transactionsToShow.map(t => (
@@ -475,8 +476,8 @@ const FinanceDashboard: React.FC = () => {
                         </div>
                     </div>
 
-                    <div className="lg:col-span-4 space-y-6">
-                        <div data-tour="fin-forecast" className="bg-white p-5 rounded-3xl shadow-sm">
+                    <div className="contents lg:col-span-4 lg:block lg:space-y-6">
+                        <div data-tour="fin-forecast" className="order-6 bg-white p-5 rounded-3xl shadow-sm">
                             <div className="flex items-center justify-between mb-4">
                                 <h2 className="text-lg font-bold text-lyvo-text flex items-center gap-2">
                                     <TrendingUp className="w-5 h-5 text-lyvo-primary" />
@@ -549,7 +550,7 @@ const FinanceDashboard: React.FC = () => {
                             </div>
                         </div>
 
-                        <div data-tour="fin-limits" className="bg-white p-5 rounded-3xl shadow-sm">
+                        <div data-tour="fin-limits" className="order-3 bg-white p-5 rounded-3xl shadow-sm">
                             {(() => {
                                 // ordem: estouradas primeiro, depois as mais perto do limite; sem limite no fim
                                 const rows = limits.map((l) => {
@@ -560,7 +561,7 @@ const FinanceDashboard: React.FC = () => {
                                 }).sort((a, b) => b.ratio - a.ratio || b.spent - a.spent);
                                 const over = rows.filter((r) => r.ratio >= 1).length;
                                 const near = rows.filter((r) => r.ratio >= 0.8 && r.ratio < 1).length;
-                                const shown = expandCategories ? rows : rows.slice(0, 5);
+                                const shown = expandCategories ? rows : rows.slice(0, 4);
                                 return (<>
                             <div className="flex items-start justify-between mb-1">
                                 <div>
@@ -614,10 +615,10 @@ const FinanceDashboard: React.FC = () => {
                                 })}
                             </ul>
 
-                            {rows.length > 5 && (
+                            {rows.length > 4 && (
                                 <button onClick={() => setExpandCategories(!expandCategories)}
                                     className="w-full py-2 text-lyvo-primary text-xs font-black uppercase tracking-widest hover:bg-gray-50 rounded-xl transition-all mt-3">
-                                    {expandCategories ? 'Ver menos' : `Ver todas (${rows.length})`}
+                                    {expandCategories ? 'Ver menos' : `Ver mais (${rows.length - 4})`}
                                 </button>
                             )}
                             {rows.length === 0 && (
@@ -628,6 +629,8 @@ const FinanceDashboard: React.FC = () => {
                                 </>);
                             })()}
                         </div>
+
+                        <div data-tour="fin-goals" className="order-4"><GoalsCard /></div>
                     </div>
                 </div>
 
@@ -728,81 +731,25 @@ const FinanceDashboard: React.FC = () => {
             )}
 
             {itemToDelete && itemToDelete.type === 'FORECAST' && (
-              <div className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-5">
-                  <h3 className="text-lg font-bold text-gray-900">Excluir receita prevista</h3>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Você quer excluir só deste mês ou também todos os meses futuros?
-                  </p>
-                  <div className="mt-4 space-y-2">
-                    <button
-                      className="w-full rounded-xl bg-gray-900 text-white font-bold py-3 hover:bg-gray-800 transition"
-                      onClick={async () => {
-                        await store.deleteForecast(itemToDelete.id, 'ONLY_THIS', selectedMonth, selectedYear);
-                        setItemToDelete(null);
-                        triggerUpdate();
-                      }}
-                    >
-                      Excluir somente este mês
-                    </button>
-                    <button
-                      className="w-full rounded-xl bg-red-600 text-white font-bold py-3 hover:bg-red-700 transition"
-                      onClick={async () => {
-                        await store.deleteForecast(itemToDelete.id, 'ALL_FUTURE', selectedMonth, selectedYear);
-                        setItemToDelete(null);
-                        triggerUpdate();
-                      }}
-                    >
-                      Excluir este mês e os futuros
-                    </button>
-                    <button
-                      className="w-full rounded-xl bg-gray-100 text-gray-800 font-semibold py-3 hover:bg-gray-200 transition"
-                      onClick={() => setItemToDelete(null)}
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Sheet title="Excluir receita prevista" subtitle="Excluir só deste mês ou também dos próximos?" onClose={() => setItemToDelete(null)} z={1020}
+                footer={<div className="space-y-2">
+                    <SheetChoice tone="dark" onClick={async () => { await store.deleteForecast(itemToDelete.id, 'ONLY_THIS', selectedMonth, selectedYear); setItemToDelete(null); triggerUpdate(); }}>Excluir só este mês</SheetChoice>
+                    <SheetChoice tone="danger" onClick={async () => { await store.deleteForecast(itemToDelete.id, 'ALL_FUTURE', selectedMonth, selectedYear); setItemToDelete(null); triggerUpdate(); }}>Excluir este e os próximos</SheetChoice>
+                    <SheetChoice tone="muted" onClick={() => setItemToDelete(null)}>Cancelar</SheetChoice>
+                </div>}>
+                <p className="text-sm text-gray-600">Os meses anteriores continuam como estão.</p>
+              </Sheet>
             )}
 
             {billToDelete && (
-              <div className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-5">
-                  <h3 className="text-lg font-bold text-gray-900">Excluir conta fixa</h3>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Você quer excluir só deste mês ou também todos os meses futuros?
-                  </p>
-                  <div className="mt-4 space-y-2">
-                    <button
-                        className="w-full rounded-xl bg-gray-900 text-white font-bold py-3 hover:bg-gray-800 transition"
-                        onClick={() => {
-                            store.deleteFixedBill(billToDelete.id, 'ONLY_THIS', selectedMonth, selectedYear);
-                            setBillToDelete(null);
-                            triggerUpdate();
-                        }}
-                    >
-                        Excluir somente este mês
-                    </button>
-                    <button
-                        className="w-full rounded-xl bg-red-600 text-white font-bold py-3 hover:bg-red-700 transition"
-                        onClick={() => {
-                            store.deleteFixedBill(billToDelete.id, 'ALL_FUTURE', selectedMonth, selectedYear);
-                            setBillToDelete(null);
-                            triggerUpdate();
-                        }}
-                    >
-                        Excluir este mês e os futuros
-                    </button>
-                    <button
-                        className="w-full rounded-xl bg-gray-100 text-gray-800 font-semibold py-3 hover:bg-gray-200 transition"
-                        onClick={() => setBillToDelete(null)}
-                    >
-                        Cancelar
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Sheet title="Excluir conta fixa" subtitle="Excluir só deste mês ou também dos próximos?" onClose={() => setBillToDelete(null)} z={1020}
+                footer={<div className="space-y-2">
+                    <SheetChoice tone="dark" onClick={async () => { store.deleteFixedBill(billToDelete.id, 'ONLY_THIS', selectedMonth, selectedYear); setBillToDelete(null); triggerUpdate(); }}>Excluir só este mês</SheetChoice>
+                    <SheetChoice tone="danger" onClick={async () => { store.deleteFixedBill(billToDelete.id, 'ALL_FUTURE', selectedMonth, selectedYear); setBillToDelete(null); triggerUpdate(); }}>Excluir este e os próximos</SheetChoice>
+                    <SheetChoice tone="muted" onClick={() => setBillToDelete(null)}>Cancelar</SheetChoice>
+                </div>}>
+                <p className="text-sm text-gray-600">Os meses anteriores continuam como estão.</p>
+              </Sheet>
             )}
         </div>
     );
@@ -810,7 +757,7 @@ const FinanceDashboard: React.FC = () => {
 
 const CardDetailModal: React.FC<{ card: CreditCard, month: number, year: number, onClose: () => void, onRefresh: () => void, onPay: () => void }> = ({ card, month, year, onClose, onRefresh, onPay }) => {
     const [hideValues] = useHideValues();
-    const [localUpdate, setLocalUpdate] = useState(0);
+    const [, setLocalUpdate] = useState(0);
     const forceLocalUpdate = () => setLocalUpdate(prev => prev + 1);
 
     const currentInvoice = store.calculateCardInvoice(card.id, month, year);
@@ -820,14 +767,9 @@ const CardDetailModal: React.FC<{ card: CreditCard, month: number, year: number,
     const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
     let statusLabel = "Aberta";
-    let statusColor = "text-orange-500 bg-orange-50";
-    if (isPaid) {
-        statusLabel = "Paga";
-        statusColor = "text-green-600 bg-green-50";
-    } else if (paidValue > 0) {
-        statusLabel = "Parcial";
-        statusColor = "text-blue-600 bg-blue-50";
-    }
+    let statusColor = "text-orange-600 bg-orange-50";
+    if (isPaid) { statusLabel = "Paga"; statusColor = "text-green-600 bg-green-50"; }
+    else if (paidValue > 0) { statusLabel = "Parcial"; statusColor = "text-blue-600 bg-blue-50"; }
 
     const handleUpdateTransaction = (id: string, date: string, value: number) => {
         store.updateTransaction(id, { date, value });
@@ -837,7 +779,7 @@ const CardDetailModal: React.FC<{ card: CreditCard, month: number, year: number,
     };
 
     const handleDeleteTransaction = async (id: string) => {
-        if(window.confirm("Deseja excluir este lançamento?")) {
+        if (window.confirm("Deseja excluir este lançamento?")) {
             store.deleteTransaction(id);
             forceLocalUpdate();
             onRefresh();
@@ -845,116 +787,74 @@ const CardDetailModal: React.FC<{ card: CreditCard, month: number, year: number,
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
-            <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl flex flex-col" style={{ height: 'min(85vh, 600px)' }}>
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                    <div className="text-gray-900">
-                        <h2 className="text-xl font-bold">{card.name}</h2>
-                        <p className="text-[10px] font-black uppercase text-gray-400">Detalhamento da Fatura</p>
+        <>
+            <Sheet title={card.name} subtitle="Fatura do mês" tall onClose={onClose}
+                headerRight={<span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${statusColor}`}>{statusLabel}</span>}
+                footer={currentInvoice > paidValue
+                    ? <button type="button" onClick={onPay} className="w-full rounded-2xl bg-lyvo-primary py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-lyvo-dark active:scale-[.98]">Pagar fatura</button>
+                    : <div className="w-full rounded-2xl bg-green-50 py-3.5 text-center text-sm font-bold text-green-700">Fatura quitada</div>}>
+                <div className="grid grid-cols-2 gap-3 rounded-2xl bg-gray-50 p-4">
+                    <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Total da fatura</span>
+                        <p className="text-lg font-black text-gray-900">{brl(currentInvoice, hideValues)}</p>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${statusColor}`}>
-                            {statusLabel}
-                        </span>
-                        <button onClick={onClose} className="p-2 bg-white rounded-full text-gray-400 shadow-sm"><X className="w-5 h-5" /></button>
+                    <div className="text-right">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Pago</span>
+                        <p className="text-lg font-bold text-green-600">{brl(paidValue, hideValues)}</p>
                     </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                    <div className="bg-gray-50 p-6 rounded-3xl border border-gray-100 text-gray-900">
-                        <div className="grid grid-cols-2 gap-y-4">
-                            <div>
-                                <span className="text-[10px] font-black uppercase text-gray-400">Total Fatura</span>
-                                <p className="text-xl font-black">{brl(currentInvoice, hideValues)}</p>
+                <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">Lançamentos do mês</p>
+                {!transactions?.length && <p className="text-sm text-gray-500">Nenhum lançamento neste mês.</p>}
+                <div className="space-y-2">
+                    {transactions?.map(t => (
+                        <div key={t.id} className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-3">
+                            <div className="min-w-0">
+                                <p className="truncate text-sm font-bold text-gray-900">{t.description}</p>
+                                <p className="text-[11px] font-semibold text-gray-400">{formatDate(t.date)}</p>
                             </div>
-                            <div className="text-right">
-                                <span className="text-[10px] font-black uppercase text-gray-400">Total Pago</span>
-                                <p className="text-xl font-bold text-green-600">{brl(paidValue, hideValues)}</p>
+                            <div className="flex shrink-0 items-center gap-1">
+                                <span className="mr-1 text-sm font-black text-gray-900">{brl(t.value, hideValues)}</span>
+                                <button type="button" onClick={() => setEditingTransaction(t)} className="rounded-lg p-1.5 text-gray-400 hover:bg-blue-50 hover:text-blue-500" aria-label="Editar"><Edit2 className="h-4 w-4" /></button>
+                                <button type="button" onClick={() => handleDeleteTransaction(t.id)} className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500" aria-label="Excluir"><Trash2 className="h-4 w-4" /></button>
                             </div>
                         </div>
-                    </div>
-
-                    <div className="space-y-4">
-                        <h3 className="text-xs font-black uppercase text-gray-400 tracking-widest ml-2">Lançamentos do Mês</h3>
-                        {transactions?.map(t => (
-                            <div key={t.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-2xl shadow-sm group">
-                                <div className="text-gray-900">
-                                    <p className="text-sm font-bold">{t.description}</p>
-                                    <p className="text-[10px] text-gray-400 font-bold">{formatDate(t.date)}</p>
-                                </div>
-                                <div className="flex items-center space-x-3">
-                                    <span className="text-sm font-black text-gray-900">{brl(t.value, hideValues)}</span>
-                                    <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button onClick={() => setEditingTransaction(t)} className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"><Edit2 className="w-4 h-4" /></button>
-                                        <button onClick={() => handleDeleteTransaction(t.id)} className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"><Trash2 className="w-4 h-4" /></button>
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                    ))}
                 </div>
-
-                <div className="p-8 border-t border-gray-100">
-                    {currentInvoice > paidValue ? (
-                        <button 
-                            onClick={onPay}
-                            className="w-full py-4 rounded-2xl font-black text-white text-sm uppercase tracking-widest shadow-xl transition-all active:scale-95 bg-green-500 hover:bg-green-600"
-                        >
-                            Pagar Fatura
-                        </button>
-                    ) : (
-                        <div className="w-full py-4 bg-green-100 text-green-600 rounded-2xl font-black text-center text-sm uppercase">Fatura Quitada</div>
-                    )}
-                </div>
-                
-                {editingTransaction && (
-                    <EditTransactionModal transaction={editingTransaction} onSave={handleUpdateTransaction} onCancel={() => setEditingTransaction(null)} />
-                )}
-            </div>
-        </div>
+            </Sheet>
+            {editingTransaction && (
+                <EditTransactionModal transaction={editingTransaction} onSave={handleUpdateTransaction} onCancel={() => setEditingTransaction(null)} />
+            )}
+        </>
     );
 };
 
 const EditTransactionModal: React.FC<{ transaction: Transaction, onSave: (id: string, date: string, val: number) => void, onCancel: () => void }> = ({ transaction, onSave, onCancel }) => {
     const [date, setDate] = useState(transaction.date.split('T')[0]);
     const [value, setValue] = useState(transaction.value.toString());
-
+    const ok = parseFloat(value) > 0 && !!date;
     return (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 px-6 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-xs rounded-[2rem] p-8 shadow-2xl text-gray-900 text-left">
-            <h3 className="text-lg font-black uppercase mb-6">Editar Valor</h3>
-            <div className="space-y-4">
-                <input type="number" value={value} onChange={e => setValue(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900" />
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900" />
+        <Sheet title="Editar lançamento" subtitle={transaction.description} onClose={onCancel} z={1010}
+            footer={<SheetActions onCancel={onCancel} disabled={!ok} onConfirm={() => onSave(transaction.id, new Date(date + 'T12:00:00').toISOString(), parseFloat(value))} />}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Valor (R$)"><input type="number" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} className={sheetField} /></Field>
+                <Field label="Data"><input type="date" value={date} onChange={e => setDate(e.target.value)} className={sheetField} /></Field>
             </div>
-            <div className="flex gap-3 mt-8">
-              <button onClick={onCancel} className="flex-1 py-3 text-gray-400 font-bold">Voltar</button>
-              <button onClick={() => onSave(transaction.id, new Date(date + 'T12:00:00').toISOString(), parseFloat(value))} className="flex-1 py-3 bg-blue-500 text-white rounded-xl font-bold">Salvar</button>
-            </div>
-          </div>
-        </div>
+        </Sheet>
     );
 };
 
 const PayInvoiceValueModal: React.FC<{ fullValue: number, alreadyPaid: number, onConfirm: (val: number) => void, onCancel: () => void }> = ({ fullValue, alreadyPaid, onConfirm, onCancel }) => {
     const remaining = Math.max(0, fullValue - alreadyPaid);
-    const [amount, setAmount] = useState(remaining.toString());
-
+    const [amount, setAmount] = useState(remaining.toFixed(2));
     return (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 px-6 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-xs rounded-[2rem] p-8 shadow-2xl text-center text-gray-900">
-            <h3 className="text-lg font-black uppercase mb-4">Valor do Pagamento</h3>
-            <input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl text-center text-2xl font-black outline-none text-gray-900 mb-6" />
-            <div className="flex gap-3">
-              <button onClick={onCancel} className="flex-1 py-3 text-gray-400 font-bold">Cancelar</button>
-              <button onClick={() => onConfirm(parseFloat(amount))}
-                className="flex-1 py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-bold transition-all active:scale-95"
-              >
-                Confirmar
-              </button>
+        <Sheet title="Pagar fatura" subtitle={`Falta pagar ${remaining.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`} onClose={onCancel} z={1010}
+            footer={<SheetActions onCancel={onCancel} confirmLabel="Confirmar pagamento" disabled={!(parseFloat(amount) > 0)} onConfirm={() => onConfirm(parseFloat(amount))} />}>
+            <div className="flex items-baseline justify-center gap-1 rounded-2xl bg-gray-50 py-2">
+                <span className="text-xl font-bold text-gray-400">R$</span>
+                <input type="number" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} className="w-44 bg-transparent text-center text-3xl font-black text-gray-900 outline-none" />
             </div>
-          </div>
-        </div>
+        </Sheet>
     );
 };
 
@@ -963,77 +863,50 @@ const AddFixedBillModal: React.FC<{ selectedMonth: number, selectedYear: number,
     const [value, setValue] = useState('');
     const [dueDay, setDueDay] = useState('5');
     const [isRecurring, setIsRecurring] = useState(true);
-    const [durationMonths, setDurationMonths] = useState('1'); // Novo estado para meses
+    const [durationMonths, setDurationMonths] = useState('1');
     const availableCategories = store.budgetLimits.map(l => l.category);
     const [category, setCategory] = useState(availableCategories[0] || 'Geral');
+    const ok = !!name.trim() && parseFloat(value) > 0;
+
+    const save = () => {
+        if (!ok) return;
+        store.addFixedBill({ name, baseValue: parseFloat(value), dueDay: parseInt(dueDay), category, isRecurring }, selectedMonth, selectedYear);
+        onSave();
+    };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-4">
-            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl text-gray-900 text-left max-h-[90vh] overflow-y-auto">
-                <h3 className="text-lg font-black uppercase mb-6 tracking-tight">Nova Conta Fixa</h3>
-                <div className="space-y-4">
-                    <input type="text" placeholder="Descrição" value={name} onChange={e => setName(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                    <input type="number" placeholder="Valor" value={value} onChange={e => setValue(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black text-gray-400">Vencimento (Dia)</label>
-                            <input type="number" value={dueDay} onChange={e => setDueDay(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black text-gray-400">Tipo</label>
-                            <select value={isRecurring ? 'REC' : 'FIX'} onChange={e => setIsRecurring(e.target.value === 'REC')} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold appearance-none">
-                                <option value="REC">Recorrente</option>
-                                <option value="FIX">Repetir por meses</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    {!isRecurring && (
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black text-gray-400">Quantos meses?</label>
-                            <input type="number" value={durationMonths} onChange={e => setDurationMonths(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                        </div>
-                    )}
-
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black text-gray-400 uppercase">Categoria</label>
-                        <select value={category} onChange={e => setCategory(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold appearance-none">
-                            {availableCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                        </select>
-                    </div>
-                </div>
-                <div className="flex gap-3 mt-8">
-                    <button onClick={onClose} className="flex-1 py-3 text-gray-400 font-bold">Voltar</button>
-                    <button 
-                        onClick={() => { 
-                            if(name && value) { 
-                                store.addFixedBill({ 
-                                    name, 
-                                    baseValue: parseFloat(value), 
-                                    dueDay: parseInt(dueDay), 
-                                    category, 
-                                    isRecurring,
-                                    // Adicionaria aqui lógica de repetição se necessário no store
-                                }, selectedMonth, selectedYear); 
-                                onSave(); 
-                            } 
-                        }} 
-                        className="flex-1 py-3 bg-[#3A86FF] text-white rounded-xl font-bold"
-                    >
-                        Adicionar
-                    </button>
-                </div>
+        <Sheet title="Nova conta fixa" onClose={onClose} footer={<SheetActions onCancel={onClose} onConfirm={save} confirmLabel="Adicionar" disabled={!ok} />}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Descrição"><input type="text" placeholder="Ex.: Aluguel" value={name} onChange={e => setName(e.target.value)} className={sheetField} /></Field>
+                <Field label="Valor (R$)"><input type="number" inputMode="decimal" placeholder="0,00" value={value} onChange={e => setValue(e.target.value)} className={sheetField} /></Field>
             </div>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Vence todo dia"><input type="number" inputMode="numeric" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} className={sheetField} /></Field>
+                <Field label="Categoria">
+                    <select value={category} onChange={e => setCategory(e.target.value)} className={sheetField}>
+                        {availableCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                    </select>
+                </Field>
+            </div>
+            <Field label="Repetição">
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button type="button" onClick={() => setIsRecurring(true)} className={`${sheetChip(isRecurring)} py-2.5`}>Todo mês</button>
+                    <button type="button" onClick={() => setIsRecurring(false)} className={`${sheetChip(!isRecurring)} py-2.5`}>Por alguns meses</button>
+                </div>
+            </Field>
+            {!isRecurring && (
+                <Field label="Quantos meses?"><input type="number" inputMode="numeric" value={durationMonths} onChange={e => setDurationMonths(e.target.value)} className={sheetField} /></Field>
+            )}
+        </Sheet>
     );
 };
-const EditFixedBillModal: React.FC<{ 
-    bill: FixedBill, 
-    selectedMonth: number, 
-    selectedYear: number, 
-    onClose: () => void, 
-    onSave: () => void 
+
+const EditFixedBillModal: React.FC<{
+    bill: FixedBill,
+    selectedMonth: number,
+    selectedYear: number,
+    onClose: () => void,
+    onSave: () => void
 }> = ({ bill, selectedMonth, selectedYear, onClose, onSave }) => {
     const [name, setName] = useState(bill.name);
     const [value, setValue] = useState(bill.baseValue.toString());
@@ -1043,56 +916,30 @@ const EditFixedBillModal: React.FC<{
 
     const handleUpdate = async (mode: 'ONLY_THIS' | 'ALL_FUTURE') => {
         if (name && value) {
-            await store.updateFixedBill(
-                bill.id, 
-                { name, baseValue: parseFloat(value), dueDay: parseInt(dueDay), category }, 
-                mode, 
-                selectedMonth, 
-                selectedYear
-            );
+            await store.updateFixedBill(bill.id, { name, baseValue: parseFloat(value), dueDay: parseInt(dueDay), category }, mode, selectedMonth, selectedYear);
             onSave();
         }
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-4">
-            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl text-gray-900 text-left max-h-[90vh] overflow-y-auto">
-                <h3 className="text-lg font-black uppercase mb-6 tracking-tight">Editar Conta Fixa</h3>
-                <div className="space-y-4">
-                    <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                    <input type="number" value={value} onChange={e => setValue(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black text-gray-400 uppercase">Vencimento</label>
-                            <input type="number" value={dueDay} onChange={e => setDueDay(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold" />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black text-gray-400 uppercase">Categoria</label>
-                            <select value={category} onChange={e => setCategory(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold appearance-none">
-                                {availableCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="mt-8 space-y-2">
-                    <button 
-                        onClick={() => handleUpdate('ONLY_THIS')}
-                        className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-gray-800 transition-all"
-                    >
-                        Alterar somente este mês
-                    </button>
-                    <button 
-                        onClick={() => handleUpdate('ALL_FUTURE')}
-                        className="w-full py-3 bg-[#3A86FF] text-white rounded-xl font-bold hover:bg-blue-600 transition-all"
-                    >
-                        Alterar este e os futuros
-                    </button>
-                    <button onClick={onClose} className="w-full py-3 text-gray-400 font-bold">Cancelar</button>
-                </div>
+        <Sheet title="Editar conta fixa" onClose={onClose}
+            footer={<div className="space-y-2">
+                <SheetChoice tone="dark" onClick={() => handleUpdate('ONLY_THIS')}>Alterar só este mês</SheetChoice>
+                <SheetChoice onClick={() => handleUpdate('ALL_FUTURE')}>Alterar este e os próximos</SheetChoice>
+            </div>}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Descrição"><input type="text" value={name} onChange={e => setName(e.target.value)} className={sheetField} /></Field>
+                <Field label="Valor (R$)"><input type="number" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} className={sheetField} /></Field>
             </div>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Vence todo dia"><input type="number" inputMode="numeric" value={dueDay} onChange={e => setDueDay(e.target.value)} className={sheetField} /></Field>
+                <Field label="Categoria">
+                    <select value={category} onChange={e => setCategory(e.target.value)} className={sheetField}>
+                        {availableCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                    </select>
+                </Field>
+            </div>
+        </Sheet>
     );
 };
 
@@ -1102,70 +949,44 @@ const AddForecastModal: React.FC<{ selectedMonth: number, selectedYear: number, 
     const [category, setCategory] = useState(initialData?.category || 'Salário');
     const [expectedDate, setExpectedDate] = useState(initialData?.expectedDate?.split('T')[0] || new Date(selectedYear, selectedMonth, 15).toISOString().split('T')[0]);
     const [isRecurring, setIsRecurring] = useState(initialData?.isRecurring || false);
+    const ok = !!description.trim() && parseFloat(value) > 0;
 
     const handleSave = () => {
-        if (description && value) {
-            const payload = { 
-                description, 
-                value: parseFloat(value), 
-                category, 
-                expectedDate: new Date(expectedDate + 'T12:00:00').toISOString(),
-                isRecurring 
-            };
-            if (initialData) store.updateForecast(initialData.id, payload);
-            else store.addForecast({ 
-                ...payload,
-                type: 'EXPECTED_INCOME'
-            }, selectedMonth, selectedYear);
-            onSave();
-        }
+        if (!ok) return;
+        const payload = { description, value: parseFloat(value), category, expectedDate: new Date(expectedDate + 'T12:00:00').toISOString(), isRecurring };
+        if (initialData) store.updateForecast(initialData.id, payload);
+        else store.addForecast({ ...payload, type: 'EXPECTED_INCOME' }, selectedMonth, selectedYear);
+        onSave();
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-4">
-            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl text-gray-900 text-left max-h-[90vh] overflow-y-auto">
-                <h3 className="text-lg font-black uppercase tracking-tight mb-6">{initialData ? 'Editar Receita' : 'Nova Receita Previsível'}</h3>
-                <div className="space-y-4">
-                    <input type="text" placeholder="Nome da Receita" value={description} onChange={e => setDescription(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900 placeholder:text-gray-300" />
-                    <input type="number" placeholder="Valor" value={value} onChange={e => setValue(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900 placeholder:text-gray-300" />
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black uppercase text-gray-400 ml-1">Data Esperada</label>
-                            <input type="date" value={expectedDate} onChange={e => setExpectedDate(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900" />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-black uppercase text-gray-400 ml-1">Categoria</label>
-                            <select value={category} onChange={e => setCategory(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900 appearance-none">
-                                <option value="Salário">Salário</option>
-                                <option value="Comissão">Comissão</option>
-                                <option value="Freelancer">Freelancer</option>
-                                <option value="Outras">Outras</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100 mt-2">
-                        <div>
-                            <p className="text-xs font-bold text-gray-900">Repetir mensalmente?</p>
-                            <p className="text-[10px] text-gray-400 font-medium">Ativa receita recorrente no sistema</p>
-                        </div>
-                        <button 
-                            onClick={() => setIsRecurring(!isRecurring)}
-                            className={`w-10 h-6 rounded-full p-1 transition-colors ${isRecurring ? 'bg-green-500' : 'bg-red-500'}`}
-                        >
-                            <div className={`w-4 h-4 bg-white rounded-full shadow transition-transform ${isRecurring ? 'translate-x-4' : 'translate-x-0'}`}></div>
-                        </button>
-                    </div>
-                </div>
-                <div className="flex gap-3 mt-8">
-                    <button onClick={onClose} className="flex-1 py-3 text-gray-400 font-bold">Cancelar</button>
-                    <button onClick={handleSave} className="flex-1 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl font-bold shadow-lg active:scale-95 transition-all">
-                        Salvar
-                    </button>
-                </div>
+        <Sheet title={initialData ? 'Editar receita prevista' : 'Nova receita prevista'} dot="#10B981" onClose={onClose}
+            footer={<SheetActions onCancel={onClose} onConfirm={handleSave} disabled={!ok} />}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Nome"><input type="text" placeholder="Ex.: Salário" value={description} onChange={e => setDescription(e.target.value)} className={sheetField} /></Field>
+                <Field label="Valor (R$)"><input type="number" inputMode="decimal" placeholder="0,00" value={value} onChange={e => setValue(e.target.value)} className={sheetField} /></Field>
             </div>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Data esperada"><input type="date" value={expectedDate} onChange={e => setExpectedDate(e.target.value)} className={sheetField} /></Field>
+                <Field label="Categoria">
+                    <select value={category} onChange={e => setCategory(e.target.value)} className={sheetField}>
+                        <option value="Salário">Salário</option>
+                        <option value="Comissão">Comissão</option>
+                        <option value="Freelancer">Freelancer</option>
+                        <option value="Outras">Outras</option>
+                    </select>
+                </Field>
+            </div>
+            <button type="button" onClick={() => setIsRecurring(!isRecurring)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-3 text-left">
+                <div>
+                    <p className="text-sm font-bold text-gray-900">Repetir todo mês</p>
+                    <p className="text-xs text-gray-500">Ex.: salário que cai sempre no mesmo dia</p>
+                </div>
+                <span className={`flex h-6 w-10 shrink-0 items-center rounded-full p-1 transition-colors ${isRecurring ? 'bg-lyvo-primary' : 'bg-gray-300'}`}>
+                    <span className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${isRecurring ? 'translate-x-4' : ''}`} />
+                </span>
+            </button>
+        </Sheet>
     );
 };
 
@@ -1174,77 +995,56 @@ const AddCreditCardModal: React.FC<{ initialData?: CreditCard | null, onClose: (
     const [limit, setLimit] = useState(initialData?.limit?.toString() || '');
     const [dueDay, setDueDay] = useState(initialData?.dueDay?.toString() || '10');
     const [bestDay, setBestDay] = useState(initialData?.bestPurchaseDay?.toString() || '3');
+    const ok = !!name.trim() && parseFloat(limit) > 0;
 
-    const handleSave = () => { 
-      if (name && limit) { 
-        if(initialData) {
-            store.updateCreditCard(initialData.id, { name, limit: parseFloat(limit), dueDay: parseInt(dueDay), bestPurchaseDay: parseInt(bestDay) });
-        } else {
-            store.addCreditCard({ name, limit: parseFloat(limit), dueDay: parseInt(dueDay), bestPurchaseDay: parseInt(bestDay), color: 'bg-lyvo-accent', brand: 'mastercard' }); 
-        }
-        onSave(); 
-      } 
+    const handleSave = () => {
+        if (!ok) return;
+        if (initialData) store.updateCreditCard(initialData.id, { name, limit: parseFloat(limit), dueDay: parseInt(dueDay), bestPurchaseDay: parseInt(bestDay) });
+        else store.addCreditCard({ name, limit: parseFloat(limit), dueDay: parseInt(dueDay), bestPurchaseDay: parseInt(bestDay), color: 'bg-lyvo-accent', brand: 'mastercard' });
+        onSave();
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-4">
-          <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl text-gray-900 text-left max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-black uppercase mb-6 tracking-tight">{initialData ? 'Editar Cartão' : 'Novo Cartão'}</h3>
-            <div className="space-y-4">
-                <input type="text" placeholder="Nome" value={name} onChange={(e) => setName(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900 placeholder:text-gray-300" />
-                <input type="number" placeholder="Limite Total" value={limit} onChange={(e) => setLimit(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900 placeholder:text-gray-300" />
-                <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-gray-400 ml-1">Vencimento</label>
-                        <input type="number" value={dueDay} onChange={(e) => setDueDay(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900" />
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-gray-400 ml-1">Melhor Compra</label>
-                        <input type="number" value={bestDay} onChange={(e) => setBestDay(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl font-bold outline-none text-gray-900" />
-                    </div>
-                </div>
+        <Sheet title={initialData ? 'Editar cartão' : 'Novo cartão'} onClose={onClose} footer={<SheetActions onCancel={onClose} onConfirm={handleSave} disabled={!ok} />}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Nome"><input type="text" placeholder="Ex.: Nubank" value={name} onChange={(e) => setName(e.target.value)} className={sheetField} /></Field>
+                <Field label="Limite (R$)"><input type="number" inputMode="decimal" placeholder="0,00" value={limit} onChange={(e) => setLimit(e.target.value)} className={sheetField} /></Field>
             </div>
-            <div className="flex gap-3 mt-8">
-              <button onClick={onClose} className="flex-1 py-3 text-gray-400 font-bold">Voltar</button>
-              <button onClick={handleSave} className="flex-1 py-3 bg-[#3A86FF] text-white rounded-xl font-bold">Salvar</button>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Vence dia"><input type="number" inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} className={sheetField} /></Field>
+                <Field label="Melhor dia de compra"><input type="number" inputMode="numeric" value={bestDay} onChange={(e) => setBestDay(e.target.value)} className={sheetField} /></Field>
             </div>
-          </div>
-        </div>
+        </Sheet>
     );
 };
 
 const CategoryModal: React.FC<{ initialData?: BudgetLimit | null, onClose: () => void, onSave: () => void }> = ({ initialData, onClose, onSave }) => {
     const [name, setName] = useState(initialData?.category || '');
     const [limit, setLimit] = useState(initialData?.monthlyLimit?.toString() || '');
+    const ok = !!name.trim() && parseFloat(limit) > 0;
+    const save = () => {
+        if (!ok) return;
+        if (initialData) store.updateBudgetLimit(initialData.id, name, parseFloat(limit)); else store.addBudgetLimit(name, parseFloat(limit));
+        onSave();
+    };
     return (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm px-4 pb-4">
-            <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl text-gray-900 text-left max-h-[90vh] overflow-y-auto">
-                <h3 className="text-lg font-black uppercase mb-6 tracking-tight">{initialData ? 'Editar Categoria' : 'Nova Categoria'}</h3>
-                <div className="space-y-4">
-                    <input type="text" placeholder="Nome" value={name} onChange={(e) => setName(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900 placeholder:text-gray-300" />
-                    <input type="number" placeholder="Limite Mensal" value={limit} onChange={(e) => setLimit(e.target.value)} className="w-full p-4 bg-gray-50 border border-gray-100 rounded-xl outline-none font-bold text-gray-900 placeholder:text-gray-300" />
-                </div>
-                <div className="flex gap-3 mt-8">
-                    <button onClick={onClose} className="flex-1 py-3 text-gray-400 font-bold">Cancelar</button>
-                    <button onClick={() => { if(name && limit) { if(initialData) store.updateBudgetLimit(initialData.id, name, parseFloat(limit)); else store.addBudgetLimit(name, parseFloat(limit)); onSave(); } }} className="flex-1 py-3 bg-blue-500 text-white rounded-xl font-bold">Salvar</button>
-                </div>
+        <Sheet title={initialData ? 'Editar categoria' : 'Nova categoria'} onClose={onClose} footer={<SheetActions onCancel={onClose} onConfirm={save} disabled={!ok} />}>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Nome"><input type="text" placeholder="Ex.: Mercado" value={name} onChange={(e) => setName(e.target.value)} className={sheetField} /></Field>
+                <Field label="Limite por mês (R$)"><input type="number" inputMode="decimal" placeholder="0,00" value={limit} onChange={(e) => setLimit(e.target.value)} className={sheetField} /></Field>
             </div>
-        </div>
+        </Sheet>
     );
 };
 
 const ConfirmationModal: React.FC<{ message: string, onConfirm: () => void, onCancel: () => void }> = ({ message, onConfirm, onCancel }) => (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-6 backdrop-blur-sm">
-      <div className="bg-white w-full max-w-xs rounded-[2rem] p-8 shadow-2xl text-center text-gray-900">
-        <div className="w-12 h-12 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4"><AlertCircle className="w-6 h-6" /></div>
-        <h3 className="text-lg font-black uppercase mb-2">Confirmar</h3>
-        <p className="text-gray-500 text-xs mb-8">{message}</p>
-        <div className="flex gap-3">
-          <button onClick={onCancel} className="flex-1 py-3 bg-gray-100 text-gray-500 rounded-xl font-bold">Não</button>
-          <button onClick={onConfirm} className="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold">Sim, Excluir</button>
+    <Sheet title="Confirmar exclusão" onClose={onCancel} z={1020}
+        footer={<SheetActions onCancel={onCancel} cancelLabel="Não" onConfirm={onConfirm} confirmLabel="Sim, excluir" danger />}>
+        <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+            <p className="text-sm text-gray-700">{message}</p>
         </div>
-      </div>
-    </div>
+    </Sheet>
 );
 
 export default FinanceDashboard;
@@ -1298,10 +1098,8 @@ function BalanceCard({ balance, month, year }: { balance: number; month: number;
             </button>
 
             {open && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
-                    <div className="w-full max-w-md space-y-3 rounded-t-3xl bg-white p-6 text-gray-900 shadow-2xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-                        <h3 className="text-lg font-bold">Como calcular seu saldo</h3>
-                        <p className="text-xs text-gray-500 -mt-1">Escolha o que o card verde mostra. Nenhuma opção apaga seus lançamentos, e você pode trocar quando quiser.</p>
+                <Sheet title="Como calcular seu saldo" onClose={() => setOpen(false)}>
+                        <p className="text-xs text-gray-500">Escolha o que o card verde mostra. Nenhuma opção apaga seus lançamentos, e você pode trocar quando quiser.</p>
                         <Option active={prefs.mode === 'accumulated' && !prefs.startMonth} title="Saldo acumulado (padrão)"
                             desc="O que sobra de um mês passa para o próximo, como numa conta bancária. Ex.: sobrou R$ 300 em outubro e R$ 200 em novembro → novembro mostra R$ 500."
                             onClick={() => save({ mode: 'accumulated', startMonth: null })} />
@@ -1314,9 +1112,7 @@ function BalanceCard({ balance, month, year }: { balance: number; month: number;
                                 ? `O saldo antigo foi deixado de lado em ${monthLabelOf(prefs.startMonth)} e, desde lá, os meses voltaram a se somar. Meses anteriores continuam com o histórico. Toque para zerar de novo a partir de ${monthLabelOf(nextMonth)}.`
                                 : `Bom para "virar a página" de um saldo negativo ou antigo: ${monthLabelOf(nextMonth)} começa do zero e, a partir dele, os meses voltam a se somar. Os meses anteriores continuam como estão.`}
                             onClick={() => save({ mode: 'accumulated', startMonth: nextMonth })} />
-                        <button onClick={() => setOpen(false)} className="w-full pt-1 text-sm text-gray-400">Fechar</button>
-                    </div>
-                </div>
+                </Sheet>
             )}
         </div>
     );

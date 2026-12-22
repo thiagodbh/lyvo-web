@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
     <title>Lyvo · seu assistente de finanças e agenda</title>
     <meta name="description" content="Registre gastos, receitas e compromissos conversando. O Lyvo organiza seu mês e mostra para onde vai o seu dinheiro." />
     <meta name="theme-color" content="#050a14" />
@@ -46,6 +46,14 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800;900&display=swap"
       rel="stylesheet"
     />
+      <style>
+      /* barra de menus acima da barra de gestos do iPhone */
+      .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+      /* o Safari do iPhone desenha data/hora com largura própria e estoura o layout */
+      input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+      input.lyvo-field[type="date"], input.lyvo-field[type="time"], input.lyvo-field[type="datetime-local"] { display: block; width: 100%; min-height: 46px; }
+      input::-webkit-date-and-time-value { text-align: left; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
