@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { auth, db } from "../services/firebase";
+import { sendAttribution, trackInitiateCheckout } from "../services/metaPixel";
+
+/** Abriu o pagamento: InitiateCheckout no Pixel (com consentimento) + atribuição/IP no servidor para o Purchase. */
+function markCheckout(plan: { id: string; price: number }, provider: string) {
+  trackInitiateCheckout(plan.id, plan.price);
+  sendAttribution("checkout", { plan: plan.id, provider, value: plan.price });
+}
 
 export type ProviderId = "olimpopay" | "lastlink" | "kiwify" | "hotmart" | "cakto";
 export type PaywallPlan = {
@@ -159,6 +166,7 @@ export function useStartCheckout(cfg: BillingConfig) {
     if (!primary) return;
     if (primary.provider === "olimpopay") { setOlimpoPlan(plan); return; }
     try { sessionStorage.setItem(CHECKOUT_FLAG, String(Date.now())); } catch { /* */ }
+    markCheckout(plan, primary.provider);
     window.open(primary.url, "_blank", "noopener,noreferrer");
   };
   return { start, olimpoPlan, closeOlimpo: () => setOlimpoPlan(null) };
@@ -203,6 +211,7 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
         planId: plan.id, name, document: cpf.replace(/\D/g, ""), phone: phone.replace(/\D/g, ""),
       })).data;
       try { sessionStorage.setItem(CHECKOUT_FLAG, String(Date.now())); } catch { /* */ }
+      markCheckout(plan, "olimpopay");
       if (win && !win.closed) { win.location.href = r.url; setPayUrl(r.url); setBusy(false); }
       else window.location.href = r.url; // pop-up bloqueado: segue na mesma aba e confere na volta
     } catch (ex: any) {
@@ -266,7 +275,7 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
           <div className="space-y-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
             <p>Nosso pagamento principal está instável agora. Você pode concluir pelo checkout alternativo:</p>
             <a href={fallbackUrl} target="_blank" rel="noreferrer"
-              onClick={() => { try { sessionStorage.setItem(CHECKOUT_FLAG, String(Date.now())); } catch { /* */ } }}
+              onClick={() => { try { sessionStorage.setItem(CHECKOUT_FLAG, String(Date.now())); } catch { /* */ } markCheckout(plan, "fallback"); }}
               className="block w-full rounded-xl bg-gray-900 py-3 text-center font-semibold text-white hover:bg-gray-800">
               Pagar pelo checkout alternativo
             </a>

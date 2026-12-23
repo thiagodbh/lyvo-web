@@ -243,6 +243,7 @@ export async function processEvent(
     type: ev.type,
     email: ev.email,
     name: ev.name ?? null,
+    phone: ev.phone ?? null,
     uid: uid || null,
     matched: !!uid,
     planId: plan?.id ?? null,

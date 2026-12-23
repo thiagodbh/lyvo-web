@@ -17,6 +17,7 @@ export function captureAcquisition() {
     // primeiro toque vence; só completa campos que ainda não existem
     const merged: Acquisition = {
       landing: stored.landing || window.location.pathname,
+      landingUrl: stored.landingUrl || window.location.href.split('#')[0].slice(0, 500),
       referrer: stored.referrer || (document.referrer ? new URL(document.referrer).hostname : ''),
       firstSeenAt: stored.firstSeenAt || new Date().toISOString(),
       ...fresh,

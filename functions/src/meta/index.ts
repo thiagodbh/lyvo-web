@@ -1,0 +1,255 @@
+// Rastreio Meta (Pixel + API de Conversões).
+// - trackVisit / trackAttribution: o navegador informa visita, cadastro e clique de pagar; IP e user agent
+//   são lidos aqui (o navegador não sabe o próprio IP) e ficam em coleções que só o servidor lê.
+// - metaOnBillingEvent: quando o motor de cobrança aplica a PRIMEIRA compra aprovada, nasce um registro em
+//   metaEvents/{event_id} (create atômico = uma vez por transação) e o Purchase é enviado.
+// - metaRetry: reenvia pendentes/falhos com espera crescente; depois de 7 dias marca "expirado".
+// - adminTracking: painel /admin → Rastreio (só administradores).
+// Nada de renda, gastos, mensagens, CPF ou dado financeiro do usuário vai para a Meta.
+
+import * as admin from "firebase-admin";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { defineSecret } from "firebase-functions/params";
+import { MAX_AGE_MS, backoffMs, buildPurchase, redact, sendEvents, GRAPH_VERSION, PIXEL_ID } from "./capi";
+import { isAdmin } from "../admin";
+
+export const META_CAPI_TOKEN = defineSecret("META_CAPI_TOKEN");
+const db = () => admin.firestore();
+const FV = admin.firestore.FieldValue;
+const TS = admin.firestore.Timestamp;
+const CONFIG = () => db().doc("serverConfig/metaTracking");
+const SITE = "https://meulyvo.com/";
+
+interface TrackingConfig { enabled: boolean; testMode: boolean; testEventCode: string; }
+async function getConfig(): Promise<TrackingConfig> {
+  const s = (await CONFIG().get()).data() || {};
+  // nasce desligado e em modo de teste: nada é enviado até você ligar no painel
+  return { enabled: s.enabled === true, testMode: s.testMode !== false, testEventCode: String(s.testEventCode || "") };
+}
+
+const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const key = (v: unknown) => (str(v, 80).replace(/[.\/#$\[\]~*]/g, "_") || "(sem utm_content)");
+const today = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
+const ms = (t: any) => (t?.toMillis ? t.toMillis() : null);
+
+function clientIp(req: any): string | null {
+  const xf = String(req?.rawRequest?.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
+  return xf || req?.rawRequest?.ip || null;
+}
+const clientUa = (req: any) => str(req?.rawRequest?.headers?.["user-agent"], 400) || null;
+
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"];
+function pickUtm(o: any) {
+  const out: Record<string, string> = {};
+  UTM_KEYS.forEach((k) => { const v = str(o?.[k], 150); if (v) out[k] = v; });
+  return out;
+}
+
+// ─── navegador → servidor ────────────────────────────────────────────────────
+/** Conta 1 visita por navegador por dia (o front controla). Sem dado pessoal: só o utm_content. */
+export const trackVisit = onCall({ cors: true }, async (req) => {
+  const content = key(req.data?.utm_content);
+  await db().doc(`trackingDaily/${today()}`).set({
+    visits: FV.increment(1),
+    [`visitsByContent.${content}`]: FV.increment(1),
+    updatedAt: FV.serverTimestamp(),
+  }, { merge: true });
+  return { ok: true };
+});
+
+/** Cadastro e clique de pagar: guarda fbp/fbc/UTMs/URL/IP/user agent e o consentimento. */
+export const trackAttribution = onCall(async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Faça login");
+  const d = req.data || {};
+  const stage = d.stage === "checkout" ? "checkout" : "signup";
+  const consent = d.consent === "granted" ? "granted" : d.consent === "denied" ? "denied" : null;
+  const snap: Record<string, unknown> = {
+    fbp: str(d.fbp, 120) || null,
+    fbc: str(d.fbc, 300) || null,
+    utm: pickUtm(d.utm),
+    landingUrl: str(d.landingUrl, 500) || null,
+    pageUrl: str(d.pageUrl, 500) || null,
+    userAgent: clientUa(req),
+    ip: clientIp(req),
+    at: FV.serverTimestamp(),
+  };
+  if (stage === "checkout") { snap.plan = str(d.plan, 40) || null; snap.provider = str(d.provider, 20) || null; snap.value = Number(d.value) || null; }
+  const ref = db().doc(`trackingProfiles/${req.auth.uid}`);
+  const patch: Record<string, unknown> = { [stage]: snap, updatedAt: FV.serverTimestamp() };
+  if (consent) { patch.consent = consent; patch.consentAt = FV.serverTimestamp(); }
+  await ref.set(patch, { merge: true });
+  // funil: no máximo 1 cadastro por usuário; checkouts contam cada clique, por dia
+  const utmContent = key((snap.utm as any).utm_content || (await ref.get()).data()?.signup?.utm?.utm_content);
+  if (stage === "signup") {
+    await db().doc(`trackingEvents/signup_${req.auth.uid}`).set({ type: "signup", uid: req.auth.uid, utmContent, at: FV.serverTimestamp() }, { merge: false });
+  } else {
+    await db().doc(`trackingEvents/checkout_${req.auth.uid}_${today()}`).set({ type: "checkout", uid: req.auth.uid, utmContent, plan: snap.plan, provider: snap.provider, at: FV.serverTimestamp() });
+  }
+  return { ok: true };
+});
+
+// ─── Purchase ────────────────────────────────────────────────────────────────
+const PURCHASE_RESULTS = ["applied", "pending_user", "unmatched_plan"];
+const safeId = (s: string) => s.replace(/[\/.#$\[\]]/g, "_").slice(0, 400);
+
+function eventIdFor(b: any): string {
+  // Lastlink: PaymentId (ID da transação). Olimpo: a consulta não traz o ID da transação → recorrência + hora do pagamento.
+  if (b.externalPaymentId) return `${b.provider}_${b.externalPaymentId}`;
+  return `${b.provider}_${b.externalSubscriptionId || "sem_assinatura"}_${ms(b.occurredAt)}`;
+}
+
+/** Primeira compra aprovada → metaEvents/{event_id}. Renovação, Pix pendente, teste e duplicado não entram. */
+export const metaOnBillingEvent = onDocumentWritten({ document: "billingEvents/{id}", secrets: [META_CAPI_TOKEN] }, async (e) => {
+  const b = e.data?.after?.data();
+  if (!b || b.isTest || b.type !== "PAYMENT_APPROVED" || !PURCHASE_RESULTS.includes(b.result)) return;
+  const eventId = eventIdFor(b);
+  const ref = db().collection("metaEvents").doc(safeId(eventId));
+  const uid = b.uid || null;
+  const profile = uid ? (await db().doc(`trackingProfiles/${uid}`).get()).data() : null;
+  const user = uid ? (await db().doc(`users/${uid}`).get()).data() : null;
+  const utm = profile?.checkout?.utm && Object.keys(profile.checkout.utm).length ? profile.checkout.utm
+    : profile?.signup?.utm && Object.keys(profile.signup.utm).length ? profile.signup.utm
+    : pickUtm(user?.acquisition || b.utm || {});
+  const occurred = b.occurredAt?.toDate ? b.occurredAt.toDate() : new Date();
+  const consent = profile?.consent === "granted";
+  try {
+    await ref.create({
+      eventId, billingEventId: e.params.id, uid, provider: b.provider, planId: b.planId || null,
+      value: Number(b.amount) || 0, currency: b.currency || "BRL", eventTime: TS.fromDate(occurred),
+      utm, utmContent: key(utm.utm_content),
+      status: consent ? "pending" : "skipped", note: consent ? null : (uid ? "Usuário não aceitou os cookies de anúncio" : "Compra sem conta vinculada (consentimento desconhecido)"),
+      attempts: 0, nextAttemptAt: consent ? TS.now() : null, createdAt: FV.serverTimestamp(),
+    });
+  } catch (err: any) {
+    if (!(Number(err?.code) === 6 || /already exists/i.test(String(err?.message)))) throw err;
+    // já registrado: uma vez por transação. Exceção: pagou antes de criar a conta (sem uid) e agora a conta existe
+    const cur = (await ref.get()).data();
+    if (!(cur?.status === "skipped" && !cur.uid && uid)) return;
+    await ref.update({ uid, utm, utmContent: key(utm.utm_content), status: consent ? "pending" : "skipped",
+      note: consent ? null : "Usuário não aceitou os cookies de anúncio", nextAttemptAt: consent ? TS.now() : null });
+  }
+  if (consent) await attempt(ref, await getConfig(), false);
+});
+
+/** Monta os dados a partir do registro + cadastro (nada é guardado em duplicidade no metaEvents). */
+async function buildFor(m: any) {
+  const b = (await db().doc(`billingEvents/${m.billingEventId}`).get()).data() || {};
+  const profile = m.uid ? (await db().doc(`trackingProfiles/${m.uid}`).get()).data() || {} : {};
+  const user = m.uid ? (await db().doc(`users/${m.uid}`).get()).data() || {} : {};
+  const src = profile.checkout?.ip ? profile.checkout : profile.signup || {};
+  return buildPurchase({
+    eventId: m.eventId,
+    eventTime: m.eventTime.toDate(),
+    value: m.value,
+    currency: m.currency,
+    planId: m.planId,
+    orderId: b.externalPaymentId || b.externalSubscriptionId || null,
+    eventSourceUrl: profile.checkout?.pageUrl || profile.signup?.landingUrl || SITE,
+    email: b.email || user.email || null,
+    phone: b.phone || user.phone || null,
+    uid: m.uid,
+    fbp: profile.checkout?.fbp || profile.signup?.fbp || user.attribution?.fbp || null,
+    fbc: profile.checkout?.fbc || profile.signup?.fbc || user.attribution?.fbc || null,
+    ip: src.ip || null,
+    userAgent: src.userAgent || user.attribution?.userAgent || null,
+  });
+}
+
+async function attempt(ref: FirebaseFirestore.DocumentReference, cfg: TrackingConfig, manual: boolean) {
+  const m = (await ref.get()).data();
+  if (!m || m.status === "sent") return { status: m?.status || "missing" };
+  if (Date.now() - m.eventTime.toMillis() > MAX_AGE_MS - 3600e3) {
+    await ref.update({ status: "expired", nextAttemptAt: null, note: "Passou de 7 dias: a Meta recusa" });
+    return { status: "expired" };
+  }
+  if (!cfg.enabled || (cfg.testMode && !manual)) {
+    await ref.update({ note: !cfg.enabled ? "Rastreio desligado no painel" : "Modo de teste: compras reais aguardam", nextAttemptAt: TS.fromMillis(Date.now() + 15 * 60e3) });
+    return { status: "pending" };
+  }
+  const event = await buildFor(m);
+  const testCode = cfg.testMode ? cfg.testEventCode : null;
+  const r = await sendEvents(META_CAPI_TOKEN.value(), [event], testCode);
+  const attempts = (m.attempts || 0) + 1;
+  await ref.update({
+    status: r.ok ? (testCode ? "test_sent" : "sent") : "failed",
+    attempts, lastAttemptAt: FV.serverTimestamp(),
+    nextAttemptAt: r.ok ? null : TS.fromMillis(Date.now() + backoffMs(attempts)),
+    response: { status: r.status, body: r.body }, payloadPreview: redact(event),
+    note: r.ok ? null : String(r.body?.error?.message || r.body?.error?.error_user_msg || "Falha no envio").slice(0, 300),
+    ...(r.ok ? { sentAt: FV.serverTimestamp() } : {}),
+  });
+  return { status: r.ok ? "sent" : "failed", response: r.body };
+}
+
+export const metaRetry = onSchedule({ schedule: "every 15 minutes", secrets: [META_CAPI_TOKEN], timeoutSeconds: 120 }, async () => {
+  const cfg = await getConfig();
+  // só índice simples: registros encerrados (enviado, ignorado, expirado) ficam com nextAttemptAt = null e não voltam aqui
+  const due = await db().collection("metaEvents").where("nextAttemptAt", "<=", TS.now()).limit(100).get();
+  for (const d of due.docs) {
+    if (!["pending", "failed"].includes(d.data().status)) { await d.ref.update({ nextAttemptAt: null }); continue; }
+    try { await attempt(d.ref, cfg, false); } catch (e: any) { await d.ref.update({ note: `erro interno: ${String(e?.message || e).slice(0, 200)}` }); }
+  }
+});
+
+// ─── painel ──────────────────────────────────────────────────────────────────
+export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds: 60 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Faça login");
+  if (!isAdmin(req)) throw new HttpsError("permission-denied", "Acesso restrito a administradores");
+  const d = req.data || {};
+  switch (d.action) {
+    case "getConfig": return { ...(await getConfig()), pixelId: PIXEL_ID, graphVersion: GRAPH_VERSION };
+    case "saveConfig": {
+      const c = { enabled: d.enabled === true, testMode: d.testMode !== false, testEventCode: str(d.testEventCode, 40) };
+      await CONFIG().set({ ...c, updatedAt: FV.serverTimestamp(), updatedBy: req.auth.token.email || req.auth.uid });
+      return c;
+    }
+    case "summary": {
+      const from = str(d.from, 10) || today(); const to = str(d.to, 10) || today();
+      const fromTs = TS.fromDate(new Date(`${from}T00:00:00-03:00`)); const toTs = TS.fromDate(new Date(`${to}T23:59:59-03:00`));
+      const rows: Record<string, { visits: number; signups: number; checkouts: number; purchases: number; revenue: number }> = {};
+      const row = (k: string) => (rows[k] ||= { visits: 0, signups: 0, checkouts: 0, purchases: 0, revenue: 0 });
+      const days = await db().collection("trackingDaily").where(admin.firestore.FieldPath.documentId(), ">=", from).where(admin.firestore.FieldPath.documentId(), "<=", to).get();
+      days.docs.forEach((x) => Object.entries(x.data().visitsByContent || {}).forEach(([k, v]) => { row(k).visits += Number(v) || 0; }));
+      const evs = await db().collection("trackingEvents").where("at", ">=", fromTs).where("at", "<=", toTs).get();
+      evs.docs.forEach((x) => { const v = x.data(); if (v.type === "signup") row(v.utmContent).signups++; else if (v.type === "checkout") row(v.utmContent).checkouts++; });
+      const buys = await db().collection("metaEvents").where("eventTime", ">=", fromTs).where("eventTime", "<=", toTs).get();
+      buys.docs.forEach((x) => { const v = x.data(); row(v.utmContent).purchases++; row(v.utmContent).revenue += Number(v.value) || 0; });
+      const total = Object.values(rows).reduce((a, r) => ({ visits: a.visits + r.visits, signups: a.signups + r.signups, checkouts: a.checkouts + r.checkouts, purchases: a.purchases + r.purchases, revenue: a.revenue + r.revenue }), { visits: 0, signups: 0, checkouts: 0, purchases: 0, revenue: 0 });
+      return { from, to, total, byContent: Object.entries(rows).map(([utmContent, r]) => ({ utmContent, ...r })).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups || b.visits - a.visits) };
+    }
+    case "purchases": {
+      const s = await db().collection("metaEvents").orderBy("createdAt", "desc").limit(Math.min(Number(d.limit) || 300, 1000)).get();
+      const now = Date.now();
+      return s.docs.map((x) => {
+        const v = x.data();
+        const late = !["sent", "skipped", "test_sent"].includes(v.status) && (ms(v.createdAt) || now) < now - 3600e3;
+        return { id: x.id, eventId: v.eventId, provider: v.provider, planId: v.planId, value: v.value, currency: v.currency,
+          eventTime: ms(v.eventTime), createdAt: ms(v.createdAt), sentAt: ms(v.sentAt), status: v.status, attempts: v.attempts || 0,
+          note: v.note || null, response: v.response || null, payloadPreview: v.payloadPreview || null, utm: v.utm || {}, alert: late };
+      });
+    }
+    case "resend": {
+      const ref = db().collection("metaEvents").doc(safeId(str(d.id, 400)));
+      const m = (await ref.get()).data();
+      if (!m) throw new HttpsError("not-found", "Registro não encontrado");
+      if (m.status === "sent") return { status: "sent", note: "Já aceito pela Meta" };
+      if (m.status === "skipped" && d.force !== true) return { status: "skipped", note: m.note };
+      if (m.status === "skipped") await ref.update({ status: "pending", nextAttemptAt: TS.now() });
+      return attempt(ref, await getConfig(), true);
+    }
+    case "sendTest": {
+      const cfg = await getConfig();
+      if (!cfg.testEventCode) throw new HttpsError("failed-precondition", "Preencha o test_event_code no painel");
+      const event = buildPurchase({
+        eventId: `teste_${Date.now()}`, eventTime: new Date(), value: 197.9, currency: "BRL", planId: "annual", orderId: `teste_${Date.now()}`,
+        eventSourceUrl: SITE, email: req.auth.token.email || null, phone: null, uid: req.auth.uid,
+        fbp: str(d.fbp, 120) || null, fbc: null, ip: clientIp(req), userAgent: clientUa(req),
+      });
+      const r = await sendEvents(META_CAPI_TOKEN.value(), [event], cfg.testEventCode);
+      return { ok: r.ok, status: r.status, response: r.body, payload: redact(event) };
+    }
+    default: throw new HttpsError("invalid-argument", `Ação desconhecida: ${d.action}`);
+  }
+});

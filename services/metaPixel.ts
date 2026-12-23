@@ -1,0 +1,113 @@
+// Pixel da Meta — só em páginas públicas (landing, cadastro) e no clique de pagar.
+// Nunca carrega nem envia nada dentro do app logado (chat, finanças, agenda).
+// - autoConfig desligado: o Pixel não coleta cliques/metadados da página sozinho
+// - disablePushState: num app de página única, troca de tela não vira PageView automático
+// - sem correspondência avançada: nenhum e-mail/telefone vai pelo navegador
+// - só carrega depois que a pessoa aceita os cookies de anúncio (LGPD)
+// Purchase NUNCA sai daqui: vai só pelo servidor, quando o gateway confirma o pagamento.
+
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getAcquisition } from './acquisition';
+import './firebase';
+
+export const PIXEL_ID = '1514829287274616';
+const CONSENT_KEY = 'lyvo_consent_ads_v1';
+const VISIT_KEY = 'lyvo_visit_day_v1';
+
+export type Consent = 'granted' | 'denied' | null;
+
+export function getConsent(): Consent {
+  try { const v = localStorage.getItem(CONSENT_KEY); return v === 'granted' || v === 'denied' ? v : null; } catch { return null; }
+}
+export function setConsent(v: 'granted' | 'denied') {
+  try { localStorage.setItem(CONSENT_KEY, v); } catch { /* */ }
+  window.dispatchEvent(new CustomEvent('lyvo-consent', { detail: v }));
+}
+
+let loaded = false;
+function load(): boolean {
+  if (getConsent() !== 'granted') return false;
+  if (loaded) return true;
+  const w = window as any;
+  if (!w.fbq) {
+    const n: any = function (...args: any[]) { n.callMethod ? n.callMethod.apply(n, args) : n.queue.push(args); };
+    n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
+    w.fbq = n; w._fbq = n;
+    w.fbq.disablePushState = true;
+    const s = document.createElement('script');
+    s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.appendChild(s);
+  }
+  w.fbq('set', 'autoConfig', false, PIXEL_ID);
+  w.fbq('init', PIXEL_ID); // sem 3º argumento = sem correspondência avançada
+  loaded = true;
+  return true;
+}
+
+const newId = (p: string) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+function track(event: string, params?: Record<string, unknown>) {
+  if (!load()) return;
+  (window as any).fbq('track', event, params || {}, { eventID: newId(event) });
+}
+
+let pageViewSent = false;
+let viewContentSent = false;
+/** Landing page aberta (só deslogado). */
+export function trackPageView() { if (pageViewSent) return; if (load()) { (window as any).fbq('track', 'PageView'); pageViewSent = true; } }
+/** Seção de planos apareceu na tela. */
+export function trackViewContent() { if (viewContentSent || getConsent() !== 'granted') return; viewContentSent = true; track('ViewContent', { content_type: 'product', content_ids: ['annual', 'monthly'], content_name: 'Planos Lyvo' }); }
+/** Conta criada de fato (depois do signUp). */
+export function trackCompleteRegistration() { track('CompleteRegistration', { status: true }); }
+/** Clique de pagar (única exceção dentro do app logado). */
+export function trackInitiateCheckout(planId: string, value: number) { track('InitiateCheckout', { content_ids: [planId], content_type: 'product', value, currency: 'BRL', num_items: 1 }); }
+
+// ─── atribuição ──────────────────────────────────────────────────────────────
+function cookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** _fbc: o cookie do Pixel, ou montado a partir do fbclid (formato fb.1.<timestamp>.<fbclid>). */
+function fbc(acq: Record<string, string>): string | null {
+  const c = cookie('_fbc');
+  if (c) return c;
+  const id = acq.fbclid;
+  if (!id) return null;
+  const ts = Date.parse(acq.firstSeenAt || '') || Date.now();
+  return `fb.1.${ts}.${id}`;
+}
+
+/** O que vai para o cadastro do usuário (sem IP: o servidor lê o IP na hora). */
+export function attributionSnapshot() {
+  const acq = getAcquisition();
+  const utm: Record<string, string> = {};
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid'].forEach((k) => { if (acq[k]) utm[k] = acq[k]; });
+  return {
+    fbp: cookie('_fbp'),
+    fbc: fbc(acq),
+    fbclid: acq.fbclid || null,
+    utm,
+    landingUrl: acq.landingUrl || (acq.landing ? `${location.origin}${acq.landing}` : null),
+    userAgent: navigator.userAgent.slice(0, 400),
+    consent: getConsent(),
+  };
+}
+
+/** Envia ao servidor (que guarda IP e user agent). Falha silenciosa: rastreio nunca pode travar cadastro ou pagamento. */
+export async function sendAttribution(stage: 'signup' | 'checkout', extra: Record<string, unknown> = {}) {
+  try {
+    const a = attributionSnapshot();
+    await httpsCallable(getFunctions(), 'trackAttribution')({ stage, ...a, pageUrl: location.href.split('#')[0].slice(0, 500), ...extra });
+  } catch { /* */ }
+}
+
+/** 1 visita por navegador por dia, com o utm_content (sem dado pessoal; não depende de cookie de anúncio). */
+export function countVisit() {
+  try {
+    const d = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem(VISIT_KEY) === d) return;
+    localStorage.setItem(VISIT_KEY, d);
+    httpsCallable(getFunctions(), 'trackVisit')({ utm_content: getAcquisition().utm_content || '' }).catch(() => {});
+  } catch { /* */ }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, Users, Repeat, Receipt, Package, PlugZap, ScrollText, Menu, LogOut, ShieldAlert, FlaskConical, MessageCircle, Stethoscope, Coins,
+  Crosshair,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from '../../services/firebase';
@@ -19,6 +20,7 @@ import AuditPage from './pages/Audit';
 import MessagesPage from './pages/Messages';
 import HealthPage from './pages/Health';
 import CostsPage from './pages/Costs';
+import TrackingPage from './pages/Tracking';
 
 const NAV = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
@@ -26,6 +28,7 @@ const NAV = [
   { id: 'messages', label: 'Mensagens', icon: MessageCircle },
   { id: 'subscriptions', label: 'Assinaturas', icon: Repeat },
   { id: 'payments', label: 'Pagamentos', icon: Receipt },
+  { id: 'rastreio', label: 'Rastreio', icon: Crosshair },
   { id: 'plans', label: 'Planos', icon: Package },
   { id: 'gateways', label: 'Gateways', icon: PlugZap },
   { id: 'audit', label: 'Auditoria', icon: ScrollText },
@@ -49,6 +52,7 @@ function Shell({ api, email, onLogout }: { api: AdminApi; email: string; onLogou
       case 'audit': return <AuditPage />;
       case 'health': return <HealthPage />;
       case 'costs': return <CostsPage />;
+      case 'rastreio': return <TrackingPage />;
       default: return <OverviewPage />;
     }
   }, [path]);

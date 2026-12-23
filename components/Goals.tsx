@@ -389,8 +389,7 @@ function Sheet({ children, onClose, label, z = 'z-[105]' }: { children: React.Re
   return (
     <div className={`fixed inset-0 ${z} flex items-end justify-center bg-black/40 sm:items-center`} onClick={onClose}>
       <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" style={{ maxHeight: "calc(100dvh - max(16px, env(safe-area-inset-top)))", paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}
-        style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
+        className="w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl" style={{ maxHeight: "calc(100dvh - max(16px, env(safe-area-inset-top)))", paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
         {children}
       </div>
     </div>

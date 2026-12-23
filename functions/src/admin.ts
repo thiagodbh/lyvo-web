@@ -28,7 +28,7 @@ const DATA_COLLECTIONS = [
 const ms = (v: any): number | null =>
   v?.toMillis?.() ?? (typeof v === "number" ? v : typeof v === "string" && v ? Date.parse(v) || null : null);
 
-function isAdmin(req: CallableRequest): boolean {
+export function isAdmin(req: CallableRequest): boolean {
   const t = req.auth?.token;
   if (!t) return false;
   if (t.admin === true) return true;

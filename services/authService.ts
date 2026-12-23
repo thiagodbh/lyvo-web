@@ -8,6 +8,7 @@ import {
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp, Timestamp } from "firebase/firestore";
+import { attributionSnapshot } from "./metaPixel";
 
 import { auth, db } from "./firebase";
 import { getAcquisition } from "./acquisition";
@@ -79,6 +80,8 @@ async function ensureUserDoc(uid: string, email: string, profile?: SignUpProfile
     profession: clean(profile?.profession),
     income: clean(profile?.income, 30),
     acquisition: getAcquisition(),
+    // _fbp, _fbc/fbclid, UTMs, URL de entrada e user agent (o IP fica só no servidor, em trackingProfiles)
+    attribution: attributionSnapshot(),
     whatsappOptIn: profile?.whatsappOptIn === true,
     ...(profile?.whatsappOptIn === true ? { whatsappOptInAt: serverTimestamp() } : {}),
     active: false,

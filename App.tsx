@@ -17,6 +17,7 @@ import LandingPage from './components/LandingPage';
 import { AppTab } from './types';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { captureAcquisition, getAcquisition } from './services/acquisition';
+import { sendAttribution, trackCompleteRegistration } from './services/metaPixel';
 
 // Admin carregado sob demanda: não pesa o app dos clientes
 const AdminApp = React.lazy(() => import('./components/admin/AdminApp'));
@@ -430,6 +431,9 @@ function App() {
     // o perfil agora é gravado junto com a criação do doc (antes nunca era salvo)
     const u = await authService.signUp(email, password, profile);
     if (!u?.uid) return;
+    // conta criada de fato: CompleteRegistration (só com consentimento) + atribuição com IP no servidor
+    trackCompleteRegistration();
+    sendAttribution('signup');
 
     const referredBy = getAcquisition().ref;
     if (referredBy) {
