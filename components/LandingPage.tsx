@@ -755,7 +755,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             </div>
             <div><h5>Produto</h5>{navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}</div>
             <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href="#" onClick={(e) => { e.preventDefault(); try { localStorage.removeItem('lyvo_consent_ads_v1'); } catch { /* */ } window.location.reload(); }}>Preferências de cookies</a></div>
-            <div><h5>Contato</h5><a href="mailto:lyvo-suporte@googlegroups.com">lyvo-suporte@googlegroups.com</a><a href="https://www.instagram.com/lyvo_assistente" target="_blank" rel="noopener noreferrer">Instagram @lyvo_assistente</a></div>
+            <div><h5>Contato</h5><a href="mailto:lyvo-suporte@googlegroups.com">lyvo-suporte@googlegroups.com</a><a href="https://www.instagram.com/meulyvo" target="_blank" rel="noopener noreferrer">Instagram @meulyvo</a></div>
           </div>
           <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
         </div>

@@ -119,14 +119,16 @@ export const metaOnBillingEvent = onDocumentWritten({ document: "billingEvents/{
       eventId, billingEventId: e.params.id, uid, provider: b.provider, planId: b.planId || null,
       value: Number(b.amount) || 0, currency: b.currency || "BRL", eventTime: TS.fromDate(occurred),
       utm, utmContent: key(utm.utm_content),
-      status: consent ? "pending" : "skipped", note: consent ? null : (uid ? "Usuário não aceitou os cookies de anúncio" : "Compra sem conta vinculada (consentimento desconhecido)"),
+      // sem conta: "não associada" (alerta no painel); com conta e sem aceite: "sem consentimento" (sem alerta)
+      status: !uid ? "unmatched" : consent ? "pending" : "skipped",
+      note: !uid ? "Compra sem conta no Lyvo com este e-mail: não associada, consentimento desconhecido" : consent ? null : "Usuário não aceitou os cookies de anúncio",
       attempts: 0, nextAttemptAt: consent ? TS.now() : null, createdAt: FV.serverTimestamp(),
     });
   } catch (err: any) {
     if (!(Number(err?.code) === 6 || /already exists/i.test(String(err?.message)))) throw err;
     // já registrado: uma vez por transação. Exceção: pagou antes de criar a conta (sem uid) e agora a conta existe
     const cur = (await ref.get()).data();
-    if (!(cur?.status === "skipped" && !cur.uid && uid)) return;
+    if (!(cur?.status === "unmatched" && !cur.uid && uid)) return;
     await ref.update({ uid, utm, utmContent: key(utm.utm_content), status: consent ? "pending" : "skipped",
       note: consent ? null : "Usuário não aceitou os cookies de anúncio", nextAttemptAt: consent ? TS.now() : null });
   }
@@ -208,15 +210,25 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
     case "summary": {
       const from = str(d.from, 10) || today(); const to = str(d.to, 10) || today();
       const fromTs = TS.fromDate(new Date(`${from}T00:00:00-03:00`)); const toTs = TS.fromDate(new Date(`${to}T23:59:59-03:00`));
-      const rows: Record<string, { visits: number; signups: number; checkouts: number; purchases: number; revenue: number }> = {};
-      const row = (k: string) => (rows[k] ||= { visits: 0, signups: 0, checkouts: 0, purchases: 0, revenue: 0 });
+      type R = { visits: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
+      const zero = (): R => ({ visits: 0, signups: 0, checkouts: 0, purchases: 0, sent: 0, noConsent: 0, unmatched: 0, otherPending: 0, revenue: 0 });
+      const rows: Record<string, R> = {};
+      const row = (k: string) => (rows[k] ||= zero());
       const days = await db().collection("trackingDaily").where(admin.firestore.FieldPath.documentId(), ">=", from).where(admin.firestore.FieldPath.documentId(), "<=", to).get();
       days.docs.forEach((x) => Object.entries(x.data().visitsByContent || {}).forEach(([k, v]) => { row(k).visits += Number(v) || 0; }));
       const evs = await db().collection("trackingEvents").where("at", ">=", fromTs).where("at", "<=", toTs).get();
       evs.docs.forEach((x) => { const v = x.data(); if (v.type === "signup") row(v.utmContent).signups++; else if (v.type === "checkout") row(v.utmContent).checkouts++; });
       const buys = await db().collection("metaEvents").where("eventTime", ">=", fromTs).where("eventTime", "<=", toTs).get();
-      buys.docs.forEach((x) => { const v = x.data(); row(v.utmContent).purchases++; row(v.utmContent).revenue += Number(v.value) || 0; });
-      const total = Object.values(rows).reduce((a, r) => ({ visits: a.visits + r.visits, signups: a.signups + r.signups, checkouts: a.checkouts + r.checkouts, purchases: a.purchases + r.purchases, revenue: a.revenue + r.revenue }), { visits: 0, signups: 0, checkouts: 0, purchases: 0, revenue: 0 });
+      // todas as compras pagas contam; o envio à Meta é separado
+      buys.docs.forEach((x) => {
+        const v = x.data(); const r = row(v.utmContent);
+        r.purchases++; r.revenue += Number(v.value) || 0;
+        if (v.status === "sent") r.sent++;
+        else if (v.status === "skipped") r.noConsent++;
+        else if (v.status === "unmatched") r.unmatched++;
+        else r.otherPending++;
+      });
+      const total = Object.values(rows).reduce((a, r) => { (Object.keys(a) as (keyof R)[]).forEach((k) => { a[k] += r[k]; }); return a; }, zero());
       return { from, to, total, byContent: Object.entries(rows).map(([utmContent, r]) => ({ utmContent, ...r })).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups || b.visits - a.visits) };
     }
     case "purchases": {
@@ -224,7 +236,8 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
       const now = Date.now();
       return s.docs.map((x) => {
         const v = x.data();
-        const late = !["sent", "skipped", "test_sent"].includes(v.status) && (ms(v.createdAt) || now) < now - 3600e3;
+        // alerta: não associada (na hora) ou pendente/falha há mais de 1 h. Sem consentimento não alerta.
+        const late = v.status === "unmatched" || (["pending", "failed", "expired"].includes(v.status) && (ms(v.createdAt) || now) < now - 3600e3);
         return { id: x.id, eventId: v.eventId, provider: v.provider, planId: v.planId, value: v.value, currency: v.currency,
           eventTime: ms(v.eventTime), createdAt: ms(v.createdAt), sentAt: ms(v.sentAt), status: v.status, attempts: v.attempts || 0,
           note: v.note || null, response: v.response || null, payloadPreview: v.payloadPreview || null, utm: v.utm || {}, alert: late };
@@ -235,8 +248,8 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
       const m = (await ref.get()).data();
       if (!m) throw new HttpsError("not-found", "Registro não encontrado");
       if (m.status === "sent") return { status: "sent", note: "Já aceito pela Meta" };
-      if (m.status === "skipped" && d.force !== true) return { status: "skipped", note: m.note };
-      if (m.status === "skipped") await ref.update({ status: "pending", nextAttemptAt: TS.now() });
+      if ((m.status === "skipped" || m.status === "unmatched") && d.force !== true) return { status: m.status, note: m.note };
+      if (m.status === "skipped" || m.status === "unmatched") await ref.update({ status: "pending", nextAttemptAt: TS.now() });
       return attempt(ref, await getConfig(), true);
     }
     case "sendTest": {

@@ -7,7 +7,7 @@ import { Button, Card, cx, dateBR, ErrorBox, Field, inputCls, Kpi, Loading, Page
 const call = async <T,>(action: string, data: Record<string, any> = {}): Promise<T> =>
   (await httpsCallable(getFunctions(), 'adminTracking', { timeout: 60000 })({ ...data, action })).data as T;
 
-type Row = { utmContent: string; visits: number; signups: number; checkouts: number; purchases: number; revenue: number };
+type Row = { utmContent: string; visits: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
 type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; byContent: Row[] };
 type Purchase = { id: string; eventId: string; provider: string; planId: string | null; value: number; eventTime: number; createdAt: number; sentAt: number | null;
   status: string; attempts: number; note: string | null; response: any; payloadPreview: any; utm: Record<string, string>; alert: boolean };
@@ -15,7 +15,7 @@ type Cfg = { enabled: boolean; testMode: boolean; testEventCode: string; pixelId
 
 const STATUS: Record<string, { label: string; tone: 'green' | 'red' | 'amber' | 'slate' | 'blue' }> = {
   sent: { label: 'Enviado', tone: 'green' }, test_sent: { label: 'Enviado (teste)', tone: 'blue' }, failed: { label: 'Falhou', tone: 'red' },
-  pending: { label: 'Pendente', tone: 'amber' }, skipped: { label: 'Sem consentimento', tone: 'slate' }, expired: { label: 'Expirado (7 dias)', tone: 'red' },
+  pending: { label: 'Pendente', tone: 'amber' }, skipped: { label: 'Sem consentimento', tone: 'slate' }, unmatched: { label: 'Não associada', tone: 'red' }, expired: { label: 'Expirado (7 dias)', tone: 'red' },
 };
 const day = (offset = 0) => new Date(Date.now() - 3 * 3600e3 - offset * 864e5).toISOString().slice(0, 10);
 
@@ -62,7 +62,10 @@ export default function TrackingPage() {
       {alerts.length > 0 && (
         <div className="flex items-start gap-3 rounded-xl bg-red-50 p-4 ring-1 ring-red-200">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-          <div className="text-sm text-red-800"><b>{alerts.length} venda(s) paga(s) sem Purchase aceito há mais de 1 hora.</b> Veja a resposta da Meta na lista abaixo e use “Reenviar”.</div>
+          <div className="space-y-1 text-sm text-red-800">
+            {alerts.some((p) => p.status === 'unmatched') && <p><b>{alerts.filter((p) => p.status === 'unmatched').length} compra(s) não associada(s):</b> pagaram com um e-mail que não tem conta no Lyvo. Quando a pessoa criar a conta com esse e-mail, o vínculo é feito sozinho.</p>}
+            {alerts.some((p) => p.status !== 'unmatched') && <p><b>{alerts.filter((p) => p.status !== 'unmatched').length} venda(s) paga(s) sem Purchase aceito há mais de 1 hora.</b> Veja a resposta da Meta na lista e use “Reenviar”.</p>}
+          </div>
         </div>
       )}
 
@@ -102,26 +105,27 @@ export default function TrackingPage() {
               <Kpi label="Visitas" value={num(t.visits)} />
               <Kpi label="Cadastros" value={num(t.signups)} sub={t.visits ? pct(t.signups / t.visits) : undefined} />
               <Kpi label="Checkouts" value={num(t.checkouts)} sub={t.signups ? pct(t.checkouts / t.signups) : undefined} />
-              <Kpi label="Compras" value={num(t.purchases)} sub={t.checkouts ? pct(t.purchases / t.checkouts) : undefined} />
+              <Kpi label="Compras" value={num(t.purchases)} sub={`${num(t.sent)} enviadas à Meta · ${num(t.noConsent)} sem consentimento${t.unmatched ? ` · ${num(t.unmatched)} não associadas` : ''}${t.otherPending ? ` · ${num(t.otherPending)} aguardando` : ''}`} />
               <Kpi label="Receita" value={brl(t.revenue)} />
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead><tr className="text-left text-xs uppercase text-slate-500">
-                  <th className="py-2 pr-3">utm_content</th><th className="px-3 text-right">Visitas</th><th className="px-3 text-right">Cadastros</th><th className="px-3 text-right">Checkouts</th><th className="px-3 text-right">Compras</th><th className="pl-3 text-right">Receita</th>
+                  <th className="py-2 pr-3">utm_content</th><th className="px-3 text-right">Visitas</th><th className="px-3 text-right">Cadastros</th><th className="px-3 text-right">Checkouts</th><th className="px-3 text-right">Compras</th><th className="px-3 text-right">Enviadas</th><th className="px-3 text-right">Sem consent.</th><th className="pl-3 text-right">Receita</th>
                 </tr></thead>
                 <tbody>{sumQ.data!.byContent.map((r) => (
                   <tr key={r.utmContent} className="border-t border-slate-100">
                     <td className="max-w-[260px] truncate py-2 pr-3 font-medium text-slate-800">{r.utmContent}</td>
                     <td className="px-3 text-right">{num(r.visits)}</td><td className="px-3 text-right">{num(r.signups)}</td>
                     <td className="px-3 text-right">{num(r.checkouts)}</td><td className="px-3 text-right font-semibold">{num(r.purchases)}</td>
+                    <td className="px-3 text-right text-emerald-700">{num(r.sent)}</td><td className="px-3 text-right text-slate-500">{num(r.noConsent)}</td>
                     <td className="pl-3 text-right">{brl(r.revenue)}</td>
                   </tr>))}
-                  {!sumQ.data!.byContent.length && <tr><td colSpan={6} className="py-6 text-center text-slate-400">Sem dados no período.</td></tr>}
+                  {!sumQ.data!.byContent.length && <tr><td colSpan={8} className="py-6 text-center text-slate-400">Sem dados no período.</td></tr>}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-500">Visitas: 1 por navegador por dia. Cadastros e checkouts vêm do próprio Lyvo (não dependem do Pixel). Compras = vendas confirmadas pelo gateway.</p>
+            <p className="text-xs text-slate-500">Visitas: 1 por navegador por dia. Cadastros e checkouts vêm do próprio Lyvo (não dependem do Pixel). Compras = todas as vendas confirmadas pelo gateway; “Enviadas” = aceitas pela Meta.</p>
           </div>
         )}
       </Card>
@@ -144,14 +148,14 @@ export default function TrackingPage() {
                     <td className="px-3"><Pill tone={STATUS[p.status]?.tone || 'slate'}>{STATUS[p.status]?.label || p.status}</Pill>{p.attempts > 1 && <span className="ml-1 text-xs text-slate-400">{p.attempts}x</span>}</td>
                     <td className="whitespace-nowrap px-4 text-right">
                       <Button size="sm" variant="ghost" onClick={() => setOpen(open === p.id ? null : p.id)}>Detalhes</Button>
-                      {!['sent', 'expired'].includes(p.status) && <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} loading={busy === p.id} onClick={() => resend(p.id, p.status === 'skipped')}>Reenviar</Button>}
+                      {!['sent', 'expired'].includes(p.status) && <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} loading={busy === p.id} onClick={() => resend(p.id, p.status === 'skipped' || p.status === 'unmatched')}>Reenviar</Button>}
                     </td>
                   </tr>
                   {open === p.id && (
                     <tr className="bg-slate-50"><td colSpan={7} className="px-4 py-3 text-xs">
                       <p><b>event_id:</b> {p.eventId}</p>
                       {p.note && <p className="mt-1"><b>Observação:</b> {p.note}</p>}
-                      {p.status === 'skipped' && <p className="mt-1 text-amber-700">Reenviar aqui ignora a falta de consentimento. Use só se tiver base legal para isso.</p>}
+                      {(p.status === 'skipped' || p.status === 'unmatched') && <p className="mt-1 text-amber-700">Reenviar aqui ignora a falta de consentimento. Use só se tiver base legal para isso.</p>}
                       <p className="mt-2 font-semibold">Resposta da Meta</p>
                       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{p.response ? JSON.stringify(p.response, null, 1) : '—'}</pre>
                       <p className="mt-2 font-semibold">Evento enviado (dados mascarados)</p>
