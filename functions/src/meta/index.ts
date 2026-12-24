@@ -51,9 +51,10 @@ function pickUtm(o: any) {
 /** Conta 1 visita por navegador por dia (o front controla). Sem dado pessoal: só o utm_content. */
 export const trackVisit = onCall({ cors: true }, async (req) => {
   const content = key(req.data?.utm_content);
+  // mapa aninhado: em set+merge, "a.b" vira um campo literal com ponto no nome (não um caminho)
   await db().doc(`trackingDaily/${today()}`).set({
     visits: FV.increment(1),
-    [`visitsByContent.${content}`]: FV.increment(1),
+    visitsByContent: { [content]: FV.increment(1) },
     updatedAt: FV.serverTimestamp(),
   }, { merge: true });
   return { ok: true };
@@ -215,7 +216,12 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
       const rows: Record<string, R> = {};
       const row = (k: string) => (rows[k] ||= zero());
       const days = await db().collection("trackingDaily").where(admin.firestore.FieldPath.documentId(), ">=", from).where(admin.firestore.FieldPath.documentId(), "<=", to).get();
-      days.docs.forEach((x) => Object.entries(x.data().visitsByContent || {}).forEach(([k, v]) => { row(k).visits += Number(v) || 0; }));
+      days.docs.forEach((x) => {
+        const v = x.data();
+        Object.entries(v.visitsByContent || {}).forEach(([k, n]) => { row(k).visits += Number(n) || 0; });
+        // visitas gravadas antes da correção (campo literal "visitsByContent.<utm_content>")
+        Object.entries(v).forEach(([k, n]) => { if (k.startsWith("visitsByContent.")) row(k.slice(16)).visits += Number(n) || 0; });
+      });
       const evs = await db().collection("trackingEvents").where("at", ">=", fromTs).where("at", "<=", toTs).get();
       evs.docs.forEach((x) => { const v = x.data(); if (v.type === "signup") row(v.utmContent).signups++; else if (v.type === "checkout") row(v.utmContent).checkouts++; });
       const buys = await db().collection("metaEvents").where("eventTime", ">=", fromTs).where("eventTime", "<=", toTs).get();
