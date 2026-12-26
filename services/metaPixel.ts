@@ -52,15 +52,27 @@ function track(event: string, params?: Record<string, unknown>) {
 }
 
 let pageViewSent = false;
-let viewContentSent = false;
-/** Landing page aberta (só deslogado). */
+/** Evita duplicar evento ao reabrir modal, voltar à página ou dar refresh na mesma sessão. */
+function once(key: string): boolean {
+  try {
+    const k = `lyvo_px_${key}`;
+    if (sessionStorage.getItem(k)) return false;
+    sessionStorage.setItem(k, '1');
+    return true;
+  } catch { return true; }
+}
+const canTrack = () => getConsent() === 'granted';
+
+/** Landing page aberta (só deslogado). Uma vez por carregamento de página. */
 export function trackPageView() { if (pageViewSent) return; if (load()) { (window as any).fbq('track', 'PageView'); pageViewSent = true; } }
-/** Seção de planos apareceu na tela. */
-export function trackViewContent() { if (viewContentSent || getConsent() !== 'granted') return; viewContentSent = true; track('ViewContent', { content_type: 'product', content_ids: ['annual', 'monthly'], content_name: 'Planos Lyvo' }); }
-/** Conta criada de fato (depois do signUp). */
-export function trackCompleteRegistration() { track('CompleteRegistration', { status: true }); }
-/** Clique de pagar (única exceção dentro do app logado). */
-export function trackInitiateCheckout(planId: string, value: number) { track('InitiateCheckout', { content_ids: [planId], content_type: 'product', value, currency: 'BRL', num_items: 1 }); }
+/** Seção de planos apareceu na tela. Uma vez por sessão. */
+export function trackViewContent() { if (!canTrack() || !once('viewcontent')) return; track('ViewContent', { content_type: 'product', content_ids: ['annual', 'monthly'], content_name: 'Planos Lyvo' }); }
+/** Abriu o cadastro. Uma vez por sessão. */
+export function trackLead() { if (!canTrack() || !once('lead')) return; track('Lead', { content_name: 'Cadastro Lyvo' }); }
+/** Conta criada de fato (depois do signUp). Uma vez por sessão. */
+export function trackCompleteRegistration() { if (!canTrack() || !once('registration')) return; track('CompleteRegistration', { status: true }); }
+/** Abriu o pagamento (única exceção dentro do app logado). Uma vez por plano por sessão. */
+export function trackInitiateCheckout(planId: string, value: number) { if (!canTrack() || !once(`checkout_${planId}`)) return; track('InitiateCheckout', { content_ids: [planId], content_type: 'product', value, currency: 'BRL', num_items: 1 }); }
 
 // ─── atribuição ──────────────────────────────────────────────────────────────
 function cookie(name: string): string | null {

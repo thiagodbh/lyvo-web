@@ -5,6 +5,9 @@ import { doc, getDoc } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { auth, db } from "../services/firebase";
 import { sendAttribution, trackInitiateCheckout } from "../services/metaPixel";
+import { validateBRMobile } from "../services/validation";
+
+const GUARANTEE = "7 dias de garantia: não gostou, devolvemos 100%. Sem perguntas.";
 
 /** Abriu o pagamento: InitiateCheckout no Pixel (com consentimento) + atribuição/IP no servidor para o Purchase. */
 function markCheckout(plan: { id: string; price: number }, provider: string) {
@@ -178,6 +181,8 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
   const [name, setName] = useState(profile.name);
   const [cpf, setCpf] = useState("");
   const [phone, setPhone] = useState(maskPhone(profile.phone || ""));
+  // nome e celular já vieram do cadastro: não pede de novo (só mostra, com opção de alterar)
+  const [editContact, setEditContact] = useState(() => !((profile.name || "").trim().length >= 3 && !validateBRMobile(profile.phone || "")));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -282,27 +287,39 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
             <p className="text-xs">Use o mesmo e-mail da sua conta para o acesso ser liberado automaticamente.</p>
           </div>
         ) : (<>
+          {!editContact ? (
+            <div className="flex items-start justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-gray-900">{name}</p>
+                <p className="text-gray-500">{phone}</p>
+              </div>
+              <button type="button" onClick={() => setEditContact(true)} className="shrink-0 text-xs font-bold text-teal-700">Alterar</button>
+            </div>
+          ) : (<>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Nome completo</span>
             <input required minLength={3} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name"
               className="w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-teal-600" />
           </label>
+
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-gray-700">Celular</span>
+            <input required inputMode="tel" value={phone} onChange={(e) => setPhone(maskPhone(e.target.value))} placeholder="(00) 00000-0000" autoComplete="tel"
+              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-teal-600" />
+          </label>
+          </>)}
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">CPF</span>
             <input required inputMode="numeric" value={cpf} onChange={(e) => setCpf(maskCpf(e.target.value))} placeholder="000.000.000-00"
               className="w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-teal-600" />
             <span className="mt-1 block text-xs text-gray-400">Exigido para emitir a cobrança. Não fica salvo no Lyvo.</span>
           </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-gray-700">Celular</span>
-            <input required inputMode="tel" value={phone} onChange={(e) => setPhone(maskPhone(e.target.value))} placeholder="(00) 00000-0000" autoComplete="tel"
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-teal-600" />
-          </label>
           {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
           <button type="submit" disabled={busy}
             className="w-full rounded-xl bg-lyvo-primary py-3.5 font-bold text-white hover:bg-lyvo-dark disabled:opacity-60">
             {busy ? "Gerando pagamento…" : "Ir para o pagamento"}
           </button>
+          <p className="text-center text-xs font-semibold text-teal-700">🛡️ {GUARANTEE}</p>
         </>)}
         <button type="button" onClick={onClose} className="w-full text-sm text-gray-400 hover:text-gray-600">Cancelar</button>
       </form>

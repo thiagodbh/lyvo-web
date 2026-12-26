@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
 import ConsentBanner from './ConsentBanner';
-import { countVisit, trackPageView, trackViewContent } from '../services/metaPixel';
+import { countVisit, trackLead, trackPageView, trackViewContent } from '../services/metaPixel';
+import { UFS, authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, validateEmail, validateName, validatePassword, PASSWORD_MIN } from '../services/validation';
 
 const GUARANTEE_DAYS = 7;
 // os dois planos têm exatamente os mesmos recursos; muda só a forma de pagar
@@ -274,7 +275,10 @@ const LP_CSS = `
 .lp-plan.best li:before{color:var(--tealx)}
 .lp-plan .lp-btn{margin-top:auto;width:100%}
 .lp-plan.best .lp-btn-main{background:var(--tealx);color:var(--ink)}
-.lp-plan-note{font-size:12.5px;opacity:.6;text-align:center;margin-top:10px}
+.lp-plan-note{font-size:12.5px;opacity:.6;text-align:center;margin-top:6px}
+.lp-plan-bill{font-size:13px;font-weight:600;margin-top:10px;opacity:.85}
+.lp-plan-guar{font-size:13px;font-weight:700;text-align:center;margin-top:12px;color:var(--teal-text)}
+.lp-plan.best .lp-plan-guar{color:var(--tealx)}
 @media (max-width:760px){.lp-prices{grid-template-columns:1fr}}
 
 /* garantia */
@@ -368,6 +372,20 @@ function HeroChat() {
   );
 }
 
+const fieldStyle = (bad: boolean): React.CSSProperties => ({
+  width: '100%', padding: '12px 14px', background: 'var(--cream)', border: `1px solid ${bad ? '#F87171' : 'var(--border)'}`,
+  borderRadius: 12, fontSize: 16, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)', boxShadow: bad ? '0 0 0 3px rgba(248,113,113,.15)' : 'none',
+});
+
+const FormField: React.FC<{ label: string; error?: string | null; hint?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ label, error, hint, style, children }) => (
+  <div style={{ minWidth: 0, ...style }}>
+    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 5 }}>{label}</label>
+    {children}
+    {error ? <div role="alert" style={{ fontSize: 12.5, color: '#B91C1C', marginTop: 5, fontWeight: 600 }}>{error}</div>
+      : hint ? <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 5 }}>{hint}</div> : null}
+  </div>
+);
+
 interface LandingPageProps {
   onLogin: (email: string, password: string) => Promise<void> | void;
   onSignUp: (data: any) => Promise<void> | void;
@@ -393,9 +411,12 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [userState, setUserState] = useState('');
   const [income, setIncome] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   const openLoginModal = () => { setIsSignUp(false); setFormError(null); setShowModal(true); setMenu(false); };
-  const openSignUpModal = () => { setIsSignUp(true); setFormError(null); setShowModal(true); setMenu(false); };
+  const openSignUpModal = () => { setIsSignUp(true); setFormError(null); setErrors({}); setShowModal(true); setMenu(false); trackLead(); };
   const { cfg: billing } = useBillingConfig();
   const annual = billing.plans.find((p) => p.interval === 'year' && p.active);
   const monthly = billing.plans.find((p) => p.interval === 'month' && p.active);
@@ -406,24 +427,46 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [mInt, mDec] = money(monthly?.price ?? 24.9).split(',');
   const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 34;
   const perDay = money(Math.ceil((annualPrice / 365) * 100) / 100);
-  const [chosenPlan, setChosenPlan] = useState<{ name: string; price: number; interval: string } | null>(null);
-  const buyPlan = (planId: string) => (e: React.MouseEvent) => {
-    e.preventDefault(); setPlanIntent(planId);
+  const [chosenPlan, setChosenPlan] = useState<{ id: string; name: string; price: number; interval: string } | null>(null);
+  const annualId = annual?.id || 'annual';
+  const monthlyId = monthly?.id || 'monthly';
+  const pickPlan = (planId: string) => {
+    setPlanIntent(planId);
     const p = billing.plans.find((x) => x.id === planId);
-    setChosenPlan(p ? { name: p.name, price: p.price, interval: p.interval } : null);
-    openSignUpModal();
+    setChosenPlan(p ? { id: p.id, name: p.name, price: p.price, interval: p.interval } : { id: planId, name: planId === monthlyId ? 'Plano Mensal' : 'Plano Anual', price: planId === monthlyId ? (monthly?.price ?? 24.9) : annualPrice, interval: planId === monthlyId ? 'month' : 'year' });
   };
-  const closeModal = () => { setShowModal(false); setEmail(''); setPassword(''); setFormError(null); };
+  const buyPlan = (planId: string) => (e?: React.MouseEvent) => { e?.preventDefault(); pickPlan(planId); openSignUpModal(); };
+  /** CTAs principais: cadastro direto, com o anual (o plano da campanha) já escolhido. */
+  const startSignup = buyPlan(annualId);
+  const closeModal = () => { setShowModal(false); setPassword(''); setFormError(null); setErrors({}); };
+
+  const validators: Record<string, () => string | null> = {
+    name: () => validateName(name),
+    phone: () => validateBRMobile(phone),
+    email: () => validateEmail(email),
+    password: () => (isSignUp ? validatePassword(password) : (password ? null : 'Digite sua senha.')),
+    state: () => (userState && !UFS.includes(userState) ? 'Escolha uma UF da lista.' : null),
+  };
+  const check = (field: string) => setErrors((e) => ({ ...e, [field]: validators[field]?.() ?? null }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    const fields = isSignUp ? ['name', 'phone', 'email', 'password', 'state'] : ['email', 'password'];
+    const next: Record<string, string | null> = {};
+    fields.forEach((f) => { next[f] = validators[f](); });
+    setErrors(next);
+    if (fields.some((f) => next[f])) return; // nada é apagado: só aponta o campo
+    setSubmitting(true);
     try {
-      if (isSignUp) await onSignUp({ name, email, password, phone, birthDate, city, state: userState, income, whatsappOptIn });
+      if (isSignUp) await onSignUp({ name: name.trim(), email: email.trim(), password, phone: normalizeBRMobile(phone), birthDate, city: city.trim(), state: userState, income, whatsappOptIn });
       else await onLogin(email, password);
       closeModal();
     } catch (err: any) {
-      setFormError(err?.message || 'Erro ao realizar operação.');
+      const m = authErrorToField(err);
+      if (m.field === 'form') setFormError(m.message); else setErrors((x) => ({ ...x, [m.field]: m.message }));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -495,7 +538,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           <ul className="lp-links">{navLinks.map(([id, t]) => <li key={id}><a href={`#${id}`} onClick={goTo(id)}>{t}</a></li>)}</ul>
           <div className="lp-nav-r">
             <button className="lp-enter" onClick={openLoginModal}>Entrar</button>
-            <button className="lp-btn lp-btn-main" onClick={goTo('planos')}>Começar agora</button>
+            <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora</button>
             <button className="lp-burger" aria-label="Abrir menu" onClick={() => setMenu(true)}><span /><span /><span /></button>
           </div>
         </div>
@@ -508,7 +551,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         </div>
         {navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}
         <div style={{ marginTop: 'auto', display: 'grid', gap: 10 }}>
-          <button className="lp-btn lp-btn-main" onClick={goTo('planos')}>Começar agora <Arrow /></button>
+          <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora <Arrow /></button>
           <button className="lp-btn lp-btn-line" onClick={openLoginModal}>Entrar na minha conta</button>
         </div>
       </div>
@@ -521,7 +564,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <h1 className="lp-rv d1">Você não é <span className="lp-hl-coral">ruim com dinheiro.</span> O app anterior é que era <span className="lp-hl-teal">chato demais.</span></h1>
             <p className="lp-hero-sub lp-rv d2">No Lyvo você só escreve <b>"gastei 45 no mercado"</b>. Ele lança, coloca na fatura certa, lembra das contas e mostra hoje como o seu mês vai fechar.</p>
             <div className="lp-hero-ctas lp-rv d3">
-              <button className="lp-btn lp-btn-main" onClick={goTo('planos')}>Quero organizar meu dinheiro <Arrow /></button>
+              <button className="lp-btn lp-btn-main" onClick={startSignup}>Quero organizar meu dinheiro <Arrow /></button>
               <button className="lp-link" onClick={goTo('como-funciona')}>Ver como funciona</button>
             </div>
             <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Não gostou? Devolvemos 100%, sem perguntas.</span></div>
@@ -697,19 +740,23 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-tag">Mais escolhido</div>
               <div className="lp-plan-name">Anual</div>
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
-              <div className="lp-plan-per">por mês · R$ {money(annualPrice)} por ano</div>
-              <div><span className="lp-plan-eco">Economize {economy}%</span></div>
+              <div className="lp-plan-per">por mês no plano anual</div>
+              <div><span className="lp-plan-eco">Economize {economy}% em relação ao mensal</span></div>
+              <div className="lp-plan-bill">Cobrado uma vez ao ano: R$ {money(annualPrice)}</div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-main" onClick={buyPlan(annual?.id || 'annual')}>Quero o anual <Arrow /></button>
-              <div className="lp-plan-note">Pix ou cartão · {GUARANTEE_DAYS} dias de garantia</div>
+              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia: não gostou, devolvemos 100%</div>
+              <div className="lp-plan-note">Pix ou cartão · mesmo serviço completo nos dois planos</div>
             </div>
             <div className="lp-plan lp-rv d1">
               <div className="lp-plan-name">Mensal</div>
               <div className="lp-price"><small>R$</small><b>{mInt}</b><i>,{mDec}</i></div>
               <div className="lp-plan-per">por mês · sem fidelidade</div>
+              <div className="lp-plan-bill">Cobrado todo mês: R$ {mInt},{mDec}</div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-ink" onClick={buyPlan(monthly?.id || 'monthly')}>Assinar mensal <Arrow /></button>
-              <div className="lp-plan-note">Pix ou cartão · {GUARANTEE_DAYS} dias de garantia</div>
+              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia: não gostou, devolvemos 100%</div>
+              <div className="lp-plan-note">Pix ou cartão · mesmo serviço completo nos dois planos</div>
             </div>
           </div>
           <div className="lp-guar lp-rv">
@@ -740,7 +787,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           <span className="lp-eyebrow lp-rv">Comece hoje</span>
           <h2 className="lp-rv d1">Daqui a 30 dias, você vai saber exatamente para onde foi o seu dinheiro.</h2>
           <p className="lp-lead lp-rv d2">Crie sua conta em 30 segundos e faça seu primeiro lançamento agora.</p>
-          <button className="lp-btn lp-btn-main lp-rv d3" onClick={goTo('planos')}>Escolher meu plano <Arrow /></button>
+          <button className="lp-btn lp-btn-main lp-rv d3" onClick={startSignup}>Começar agora <Arrow /></button>
           <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Devolvemos 100%, sem perguntas.</span></div>
         </div>
       </section>
@@ -764,7 +811,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
       <ConsentBanner />
 
       <div className={`lp-sticky${sticky ? ' show' : ''}`}>
-        <button className="lp-btn lp-btn-main" onClick={goTo('planos')}>Começar agora · {GUARANTEE_DAYS} dias de garantia</button>
+        <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora · {GUARANTEE_DAYS} dias de garantia</button>
       </div>
 
       {/* ── MODAL LOGIN / CADASTRO ── */}
@@ -774,90 +821,107 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           <div style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 28, padding: '36px 32px', boxShadow: '0 32px 80px rgba(0,0,0,.3)', position: 'relative', maxHeight: '92vh', overflowY: 'auto' }}>
 
             {/* Close */}
-            <button onClick={closeModal} style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream2)', border: 'none', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>✕</button>
+            <button onClick={closeModal} aria-label="Fechar" style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream2)', border: 'none', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>✕</button>
 
             {/* Header */}
-            <div style={{ textAlign: 'center', marginBottom: 28 }}>
-              <img src="/brand/lyvo-icon-128.png" alt="Lyvo" width={60} height={60} style={{ display: 'block', margin: '0 auto 14px', width: 60, height: 60, objectFit: 'contain' }} />
-              <div style={{ fontFamily: 'var(--display)', fontSize: 24, fontWeight: 900, color: 'var(--ink)', letterSpacing: '-0.03em', marginBottom: 6 }}>
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <img src="/brand/lyvo-icon-128.png" alt="Lyvo" width={52} height={52} style={{ display: 'block', margin: '0 auto 12px', width: 52, height: 52, objectFit: 'contain' }} />
+              <div style={{ fontFamily: 'var(--display)', fontSize: 24, fontWeight: 900, color: 'var(--ink)', letterSpacing: '-0.03em', marginBottom: 4 }}>
                 {isSignUp ? 'Crie sua conta' : 'Acesse sua conta'}
               </div>
-              <div style={{ fontSize: 15, color: 'var(--text3)' }}>
-                {isSignUp ? (chosenPlan ? `${chosenPlan.name} · R$ ${money(chosenPlan.price)} ${chosenPlan.interval === 'year' ? 'por ano' : 'por mês'}. Crie sua conta e vá direto para o pagamento.` : 'Crie sua conta e escolha seu plano · 7 dias de garantia') : 'Bem-vindo de volta ao Lyvo'}
+              <div style={{ fontSize: 14, color: 'var(--text3)' }}>
+                {isSignUp ? `Leva menos de 1 minuto · ${GUARANTEE_DAYS} dias de garantia` : 'Bem-vindo de volta ao Lyvo'}
               </div>
             </div>
 
-            <form onSubmit={handleSubmit}>
-              {/* Signup fields */}
+            <form onSubmit={handleSubmit} noValidate>
               {isSignUp && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>Nome Completo</label>
-                    <input type="text" required value={name} onChange={e => setName(e.target.value)} placeholder="Como quer ser chamado?"
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>WhatsApp</label>
-                    <input type="tel" required value={phone} onChange={e => setPhone(e.target.value)} placeholder="(00) 00000-0000"
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>Data de Nascimento</label>
-                    <input type="date" required value={birthDate} onChange={e => setBirthDate(e.target.value)}
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>Cidade</label>
-                    <input type="text" required value={city} onChange={e => setCity(e.target.value)} placeholder="Sua cidade"
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>UF</label>
-                    <input type="text" maxLength={2} required value={userState} onChange={e => setUserState(e.target.value)} placeholder="MG"
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)', textAlign: 'center' }} />
-                  </div>
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>Renda Mensal Média</label>
-                    <select required value={income} onChange={e => setIncome(e.target.value)}
-                      style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: income ? 'var(--text)' : 'var(--text3)', appearance: 'none' }}>
-                      <option value="">Selecione a faixa...</option>
-                      <option value="Até 3k">Até R$ 3.000</option>
-                      <option value="3k-7k">R$ 3.001 a R$ 7.000</option>
-                      <option value="7k-15k">R$ 7.001 a R$ 15.000</option>
-                      <option value="15k-30k">R$ 15.001 a R$ 30.000</option>
-                      <option value="Acima 30k">Acima de R$ 30.000</option>
-                    </select>
-                  </div>
+                <div role="radiogroup" aria-label="Plano" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 18 }}>
+                  {[
+                    { id: annualId, t: 'Anual', p: `R$ ${aInt},${aDec}/mês`, s: `R$ ${money(annualPrice)} uma vez ao ano · economize ${economy}%` },
+                    { id: monthlyId, t: 'Mensal', p: `R$ ${mInt},${mDec}/mês`, s: 'Cobrado todo mês · sem fidelidade' },
+                  ].map((o) => {
+                    const on = (chosenPlan?.id || annualId) === o.id;
+                    return (
+                      <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => pickPlan(o.id)}
+                        style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 14, cursor: 'pointer', background: on ? 'var(--mint)' : '#fff',
+                          border: on ? '2px solid var(--teal)' : '1px solid var(--border)', fontFamily: 'var(--body)' }}>
+                        <div style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 14, color: 'var(--ink)' }}>{o.t}{o.id === annualId && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, color: 'var(--teal-text)', background: '#fff', padding: '2px 7px', borderRadius: 99 }}>-{economy}%</span>}</div>
+                        <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--ink)', marginTop: 2 }}>{o.p}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 2, lineHeight: 1.3 }}>{o.s}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              {/* Email + Senha (ambos login e cadastro) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 8 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>E-mail</label>
-                  <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="seu@email.com"
-                    style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 6 }}>Senha</label>
-                  <input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••"
-                    style={{ width: '100%', padding: '12px 16px', background: 'var(--cream)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 15, outline: 'none', fontFamily: 'var(--body)', color: 'var(--text)' }} />
-                </div>
+              <div style={{ display: 'grid', gap: 12 }}>
+                {isSignUp && (
+                  <FormField label="Nome" error={errors.name}>
+                    <input type="text" autoComplete="name" value={name} onChange={e => { setName(e.target.value); setErrors((x) => ({ ...x, name: null })); }} onBlur={() => name && check('name')} placeholder="Como quer ser chamado?" aria-invalid={!!errors.name} style={fieldStyle(!!errors.name)} />
+                  </FormField>
+                )}
+                {isSignUp && (
+                  <FormField label="WhatsApp" error={errors.phone}>
+                    <input type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={e => { setPhone(maskBRMobile(e.target.value)); setErrors((x) => ({ ...x, phone: null })); }} onBlur={() => phone && check('phone')} placeholder="(31) 99123-4567" aria-invalid={!!errors.phone} style={fieldStyle(!!errors.phone)} />
+                  </FormField>
+                )}
+                <FormField label="E-mail" error={errors.email}>
+                  <input type="email" autoComplete="email" value={email} onChange={e => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: null })); }} onBlur={() => email && check('email')} placeholder="seu@email.com" aria-invalid={!!errors.email} style={fieldStyle(!!errors.email)} />
+                </FormField>
+                <FormField label="Senha" error={errors.password} hint={isSignUp && !errors.password ? `Mínimo de ${PASSWORD_MIN} caracteres` : undefined}>
+                  <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} value={password} onChange={e => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: null })); }} onBlur={() => isSignUp && password && check('password')} placeholder="••••••••" aria-invalid={!!errors.password} style={fieldStyle(!!errors.password)} />
+                </FormField>
               </div>
 
               {isSignUp && (
-                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '14px 0 18px', fontSize: 13, color: 'var(--text2)', lineHeight: 1.45, cursor: 'pointer' }}>
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}
+                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--teal-text)', fontFamily: 'var(--body)' }}>
+                    {moreOpen ? '− Menos detalhes' : '+ Contar mais sobre você (opcional)'}
+                  </button>
+                  {moreOpen && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
+                      <FormField label="Nascimento">
+                        <input type="date" value={birthDate} onChange={e => setBirthDate(e.target.value)} style={fieldStyle(false)} />
+                      </FormField>
+                      <FormField label="UF" error={errors.state}>
+                        <select value={userState} onChange={e => { setUserState(e.target.value); setErrors((x) => ({ ...x, state: null })); }} style={{ ...fieldStyle(!!errors.state), color: userState ? 'var(--text)' : 'var(--text3)' }}>
+                          <option value="">Selecione</option>
+                          {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+                        </select>
+                      </FormField>
+                      <FormField label="Cidade" style={{ gridColumn: '1 / -1' }}>
+                        <input type="text" autoComplete="address-level2" value={city} onChange={e => setCity(e.target.value)} placeholder="Sua cidade" style={fieldStyle(false)} />
+                      </FormField>
+                      <FormField label="Renda mensal média" style={{ gridColumn: '1 / -1' }}>
+                        <select value={income} onChange={e => setIncome(e.target.value)} style={{ ...fieldStyle(false), color: income ? 'var(--text)' : 'var(--text3)' }}>
+                          <option value="">Prefiro não dizer</option>
+                          <option value="Até 3k">Até R$ 3.000</option>
+                          <option value="3k-7k">R$ 3.001 a R$ 7.000</option>
+                          <option value="7k-15k">R$ 7.001 a R$ 15.000</option>
+                          <option value="15k-30k">R$ 15.001 a R$ 30.000</option>
+                          <option value="Acima 30k">Acima de R$ 30.000</option>
+                        </select>
+                      </FormField>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isSignUp && (
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '14px 0 16px', fontSize: 13, color: 'var(--text2)', lineHeight: 1.45, cursor: 'pointer' }}>
                   <input type="checkbox" checked={whatsappOptIn} onChange={e => setWhatsappOptIn(e.target.checked)} style={{ marginTop: 2, width: 16, height: 16, accentColor: 'var(--teal)' }} />
                   <span>Quero receber dicas, avisos da minha conta e novidades do Lyvo pelo WhatsApp. Posso cancelar quando quiser.</span>
                 </label>
               )}
 
               {!isSignUp && (
-                <div style={{ textAlign: 'right', marginBottom: 20 }}>
+                <div style={{ textAlign: 'right', margin: '10px 0 18px' }}>
                   <a href="#" onClick={async (e) => {
                       e.preventDefault();
                       setFormError(null); setFormInfo(null);
-                      if (!email.includes('@')) { setFormError('Digite seu e-mail acima para receber o link de redefinição.'); return; }
+                      if (validateEmail(email)) { setErrors((x) => ({ ...x, email: 'Digite seu e-mail acima para receber o link de redefinição.' })); return; }
                       try { await onResetPassword?.(email); setFormInfo('Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha.'); }
                       catch { setFormInfo('Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha.'); }
                     }}
@@ -868,22 +932,21 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               {formInfo && (
                 <div style={{ background: '#ECFDF5', border: '1px solid #6EE7B7', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: '#047857', marginBottom: 16 }}>{formInfo}</div>
               )}
-              {/* Error */}
               {formError && (
-                <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: '#B91C1C', marginBottom: 16 }}>{formError}</div>
+                <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: '#B91C1C', marginBottom: 16 }}>{formError}</div>
               )}
 
-              {/* Submit */}
-              <button type="submit"
-                style={{ width: '100%', padding: '15px', background: 'var(--teal)', color: 'var(--ink)', border: 'none', borderRadius: 'var(--pill)', fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, cursor: 'pointer', marginTop: isSignUp ? 4 : 0, transition: 'background .15s' }}>
-                {isSignUp ? 'Criar minha conta' : 'Entrar na minha conta'}
+              <button type="submit" disabled={submitting}
+                style={{ width: '100%', padding: '15px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--pill)', fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, cursor: 'pointer', opacity: submitting ? 0.6 : 1, transition: 'background .15s' }}>
+                {submitting ? 'Aguarde…' : isSignUp ? (chosenPlan?.id === monthlyId ? 'Criar conta e assinar o mensal' : 'Criar conta e assinar o anual') : 'Entrar na minha conta'}
               </button>
+              {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '10px 0 0' }}>Depois do cadastro você vai direto para o pagamento (Pix ou cartão).</p>}
             </form>
 
             {/* Toggle login/signup */}
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)', textAlign: 'center', fontSize: 14, color: 'var(--text3)' }}>
               {isSignUp ? 'Já tem conta?' : 'Ainda não tem conta?'}{' '}
-              <button onClick={() => { setIsSignUp(!isSignUp); setFormError(null); }}
+              <button onClick={() => { if (!isSignUp && !chosenPlan) pickPlan(annualId); setIsSignUp(!isSignUp); setFormError(null); setErrors({}); }}
                 style={{ background: 'none', border: 'none', fontFamily: 'var(--display)', fontWeight: 700, color: 'var(--teal-text)', cursor: 'pointer', fontSize: 14 }}>
                 {isSignUp ? 'Entrar' : 'Criar conta'}
               </button>

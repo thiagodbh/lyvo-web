@@ -10,7 +10,7 @@ export default function ConsentBanner({ onAccept }: { onAccept?: () => void }) {
   const choose = (v: 'granted' | 'denied') => { setConsent(v); setOpen(false); if (v === 'granted') onAccept?.(); };
   return (
     <div role="dialog" aria-label="Cookies" style={{
-      position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))', zIndex: 95,
+      position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))', zIndex: 900, // acima do modal de cadastro (500): o aviso aparece mesmo com o cadastro aberto
       maxWidth: 560, margin: '0 auto', background: '#0B1426', color: '#fff', borderRadius: 18, padding: '14px 16px',
       boxShadow: '0 18px 40px -12px rgba(0,0,0,.45)', fontFamily: 'Inter, system-ui, sans-serif', fontSize: 13, lineHeight: 1.45,
     }}>

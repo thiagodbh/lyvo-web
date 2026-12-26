@@ -419,7 +419,10 @@ const ChatInterface: React.FC = () => {
             />
             <div data-tour="chat-media" className="flex shrink-0 items-center text-gray-400">
                 <button 
+                  type="button"
                   onClick={() => cameraInputRef.current?.click()} 
+                  aria-label="Enviar foto de comprovante ou nota"
+                  title="Foto"
                   className="p-2 hover:text-[#3A86FF] transition-colors"
                 >
                   <Camera className="w-5 h-5" />
@@ -433,7 +436,11 @@ const ChatInterface: React.FC = () => {
                   className="hidden" 
                 />
                 <button 
+                  type="button"
                   onClick={handleAudioInput} 
+                  aria-label={isListening ? 'Parar gravação de voz' : 'Falar um lançamento por voz'}
+                  aria-pressed={isListening}
+                  title="Voz"
                   className={`p-2 transition-all ${isListening ? 'text-red-500 scale-125' : 'hover:text-[#3A86FF]'}`}
                 >
                   <Mic className="w-5 h-5" />

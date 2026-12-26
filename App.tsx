@@ -86,7 +86,7 @@ const PerfilNavIcon = ({ active }: { active: boolean }) => (
 // ─── Tela de Perfil ───────────────────────────────────────────────────────────
 const PAID = ['active', 'past_due', 'canceled', 'courtesy'];
 const PLAN_NAME: Record<string, string> = { annual: 'Plano Anual', monthly: 'Plano Mensal' };
-const fmtDate = (ms?: number | null) => (ms ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : '');
+const fmtDate = (ms?: number | null) => (ms ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 const toMs = (v: any): number | null => (typeof v?.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : null);
 
 /** Status do plano no perfil: teste (com botão de assinar) ou assinatura ativa. */
@@ -105,7 +105,7 @@ const PlanCard = ({ onSubscribe }: { onSubscribe: () => void }) => {
         <div className="flex-1">
           <div className="font-bold text-gray-900">{PLAN_NAME[a?.planId] || 'Assinatura Lyvo'}{a?.status === 'courtesy' ? ' · cortesia' : ''}</div>
           <div className="text-sm text-gray-500">
-            {a?.status === 'canceled' ? `Cancelado · acesso até ${fmtDate(end)}` : a?.status === 'past_due' ? 'Pagamento pendente · regularize para não perder o acesso' : end ? `Ativo · próxima renovação em ${fmtDate(end)}` : 'Ativo'}
+            {a?.status === 'canceled' ? `Cancelado · acesso até ${fmtDate(end)}` : a?.status === 'past_due' ? 'Pagamento pendente · regularize para não perder o acesso' : a?.status === 'courtesy' ? (end ? `Acesso de cortesia até ${fmtDate(end)} · sem cobrança` : 'Acesso de cortesia · sem cobrança') : end ? (end > Date.now() ? `Ativo · próxima renovação em ${fmtDate(end)}` : 'Ativo · renovação em processamento') : 'Ativo'}
           </div>
         </div>
         {(a?.status === 'past_due' || a?.status === 'canceled') && (

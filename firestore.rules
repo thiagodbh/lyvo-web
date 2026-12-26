@@ -18,11 +18,21 @@ service cloud.firestore {
               'whatsappOptOut', 'whatsappOptOutAt', 'lastContactAt', 'whatsapp'];
     }
 
+    // mesmas regras do cadastro no front (services/validation.ts). Vazio é aceito: contas criadas pelo login
+    // (sem formulário) nascem sem perfil; quando preenchido, precisa estar no formato certo.
+    function validSignupProfile(d) {
+      return (!('phone' in d) || d.phone == '' || d.phone.matches('^[1-9][1-9]9[0-9]{8}$'))
+        && (!('state' in d) || d.state == '' || d.state in ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'])
+        && (!('name' in d) || (d.name is string && d.name.size() <= 120))
+        && (!('email' in d) || (d.email is string && d.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')));
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid);
 
       // cadastro: só pode nascer como trial, sem acesso pago e com trial curto
       allow create: if isOwner(uid)
+        && validSignupProfile(request.resource.data)
         && !request.resource.data.keys().hasAny(['access', 'blocked', 'accessBeforeBlock', 'adminNotes', 'usage', 'whatsappOptOut', 'lastContactAt', 'whatsapp'])
         && request.resource.data.get('active', false) == false
         && request.resource.data.get('plan', 'trial') == 'trial'
