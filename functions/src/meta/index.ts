@@ -114,26 +114,28 @@ export const metaOnBillingEvent = onDocumentWritten({ document: "billingEvents/{
     : profile?.signup?.utm && Object.keys(profile.signup.utm).length ? profile.signup.utm
     : pickUtm(user?.acquisition || b.utm || {});
   const occurred = b.occurredAt?.toDate ? b.occurredAt.toDate() : new Date();
-  const consent = profile?.consent === "granted";
+  // 26/12/2026: Purchase é enviado para toda venda confirmada, sem depender do aceite de cookies.
+  // Compra sem conta vinculada (ex.: LastLink com outro e-mail) vai só com e-mail/telefone do comprador.
+  const linked = !!uid;
   try {
     await ref.create({
       eventId, billingEventId: e.params.id, uid, provider: b.provider, planId: b.planId || null,
       value: Number(b.amount) || 0, currency: b.currency || "BRL", eventTime: TS.fromDate(occurred),
       utm, utmContent: key(utm.utm_content),
-      // sem conta: "não associada" (alerta no painel); com conta e sem aceite: "sem consentimento" (sem alerta)
-      status: !uid ? "unmatched" : consent ? "pending" : "skipped",
-      note: !uid ? "Compra sem conta no Lyvo com este e-mail: não associada, consentimento desconhecido" : consent ? null : "Usuário não aceitou os cookies de anúncio",
-      attempts: 0, nextAttemptAt: consent ? TS.now() : null, createdAt: FV.serverTimestamp(),
+      status: "pending", linked,
+      note: linked ? null : "Compra sem conta no Lyvo com este e-mail (não associada): enviada só com e-mail/telefone do comprador",
+      attempts: 0, nextAttemptAt: TS.now(), createdAt: FV.serverTimestamp(),
     });
   } catch (err: any) {
     if (!(Number(err?.code) === 6 || /already exists/i.test(String(err?.message)))) throw err;
     // já registrado: uma vez por transação. Exceção: pagou antes de criar a conta (sem uid) e agora a conta existe
     const cur = (await ref.get()).data();
-    if (!(cur?.status === "unmatched" && !cur.uid && uid)) return;
-    await ref.update({ uid, utm, utmContent: key(utm.utm_content), status: consent ? "pending" : "skipped",
-      note: consent ? null : "Usuário não aceitou os cookies de anúncio", nextAttemptAt: consent ? TS.now() : null });
+    if (!(cur && !cur.uid && uid)) return;
+    // a conta apareceu depois: vincula (painel/UTMs); se ainda não foi aceito, reenvia já com fbp/fbc/IP da conta
+    await ref.update({ uid, linked: true, utm, utmContent: key(utm.utm_content), note: null,
+      ...(cur.status === "sent" ? {} : { status: "pending", nextAttemptAt: TS.now() }) });
   }
-  if (consent) await attempt(ref, await getConfig(), false);
+  await attempt(ref, await getConfig(), false);
 });
 
 /** Monta os dados a partir do registro + cadastro (nada é guardado em duplicidade no metaEvents). */
@@ -242,11 +244,11 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
       const now = Date.now();
       return s.docs.map((x) => {
         const v = x.data();
-        // alerta: não associada (na hora) ou pendente/falha há mais de 1 h. Sem consentimento não alerta.
-        const late = v.status === "unmatched" || (["pending", "failed", "expired"].includes(v.status) && (ms(v.createdAt) || now) < now - 3600e3);
+        // alerta: venda paga sem Purchase aceito há mais de 1 h
+        const late = v.status === "unmatched" || (["pending", "failed", "expired", "skipped"].includes(v.status) && (ms(v.createdAt) || now) < now - 3600e3);
         return { id: x.id, eventId: v.eventId, provider: v.provider, planId: v.planId, value: v.value, currency: v.currency,
           eventTime: ms(v.eventTime), createdAt: ms(v.createdAt), sentAt: ms(v.sentAt), status: v.status, attempts: v.attempts || 0,
-          note: v.note || null, response: v.response || null, payloadPreview: v.payloadPreview || null, utm: v.utm || {}, alert: late };
+          note: v.note || null, response: v.response || null, payloadPreview: v.payloadPreview || null, utm: v.utm || {}, alert: late, linked: v.linked !== false && !!v.uid };
       });
     }
     case "resend": {

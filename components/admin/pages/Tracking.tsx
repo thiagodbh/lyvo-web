@@ -10,7 +10,7 @@ const call = async <T,>(action: string, data: Record<string, any> = {}): Promise
 type Row = { utmContent: string; visits: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
 type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; byContent: Row[] };
 type Purchase = { id: string; eventId: string; provider: string; planId: string | null; value: number; eventTime: number; createdAt: number; sentAt: number | null;
-  status: string; attempts: number; note: string | null; response: any; payloadPreview: any; utm: Record<string, string>; alert: boolean };
+  status: string; attempts: number; note: string | null; response: any; payloadPreview: any; utm: Record<string, string>; alert: boolean; linked?: boolean };
 type Cfg = { enabled: boolean; testMode: boolean; testEventCode: string; pixelId: string; graphVersion: string };
 
 const STATUS: Record<string, { label: string; tone: 'green' | 'red' | 'amber' | 'slate' | 'blue' }> = {
@@ -145,7 +145,7 @@ export default function TrackingPage() {
                     <td className="px-3 text-right font-semibold">{brl(p.value)}</td>
                     <td className="px-3">{PROVIDER_LABEL[p.provider] || p.provider}</td>
                     <td className="max-w-[220px] truncate px-3 text-xs text-slate-600" title={JSON.stringify(p.utm)}>{p.utm.utm_content || p.utm.utm_campaign || p.utm.utm_source || '—'}</td>
-                    <td className="px-3"><Pill tone={STATUS[p.status]?.tone || 'slate'}>{STATUS[p.status]?.label || p.status}</Pill>{p.attempts > 1 && <span className="ml-1 text-xs text-slate-400">{p.attempts}x</span>}</td>
+                    <td className="px-3"><Pill tone={STATUS[p.status]?.tone || 'slate'}>{STATUS[p.status]?.label || p.status}</Pill>{p.linked === false && <span className="ml-1"><Pill tone="amber">Não associada</Pill></span>}{p.attempts > 1 && <span className="ml-1 text-xs text-slate-400">{p.attempts}x</span>}</td>
                     <td className="whitespace-nowrap px-4 text-right">
                       <Button size="sm" variant="ghost" onClick={() => setOpen(open === p.id ? null : p.id)}>Detalhes</Button>
                       {!['sent', 'expired'].includes(p.status) && <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} loading={busy === p.id} onClick={() => resend(p.id, p.status === 'skipped' || p.status === 'unmatched')}>Reenviar</Button>}

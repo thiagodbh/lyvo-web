@@ -3,7 +3,7 @@
 // - autoConfig desligado: o Pixel não coleta cliques/metadados da página sozinho
 // - disablePushState: num app de página única, troca de tela não vira PageView automático
 // - sem correspondência avançada: nenhum e-mail/telefone vai pelo navegador
-// - só carrega depois que a pessoa aceita os cookies de anúncio (LGPD)
+// - carrega em toda visita às páginas públicas (decisão de 26/12/2026: marcação independente de cookies)
 // Purchase NUNCA sai daqui: vai só pelo servidor, quando o gateway confirma o pagamento.
 
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -26,7 +26,6 @@ export function setConsent(v: 'granted' | 'denied') {
 
 let loaded = false;
 function load(): boolean {
-  if (getConsent() !== 'granted') return false;
   if (loaded) return true;
   const w = window as any;
   if (!w.fbq) {
@@ -61,7 +60,7 @@ function once(key: string): boolean {
     return true;
   } catch { return true; }
 }
-const canTrack = () => getConsent() === 'granted';
+const canTrack = () => true;
 
 /** Landing page aberta (só deslogado). Uma vez por carregamento de página. */
 export function trackPageView() { if (pageViewSent) return; if (load()) { (window as any).fbq('track', 'PageView'); pageViewSent = true; } }

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
-import ConsentBanner from './ConsentBanner';
 import { countVisit, trackLead, trackPageView, trackViewContent } from '../services/metaPixel';
 import { UFS, authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, validateEmail, validateName, validatePassword, PASSWORD_MIN } from '../services/validation';
 
@@ -499,7 +498,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     return () => io.disconnect();
   }, []);
 
-  // rastreio: visita (contador próprio, sem dado pessoal), PageView e ViewContent (só com consentimento)
+  // rastreio: visita (contador próprio), PageView e ViewContent
   useEffect(() => {
     countVisit();
     trackPageView();
@@ -507,9 +506,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     if (!el) return;
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { trackViewContent(); io.disconnect(); } }, { threshold: 0.35 });
     io.observe(el);
-    const onConsent = () => { trackPageView(); if (el.getBoundingClientRect().top < window.innerHeight * 0.65) trackViewContent(); };
-    window.addEventListener('lyvo-consent', onConsent);
-    return () => { io.disconnect(); window.removeEventListener('lyvo-consent', onConsent); };
+    return () => io.disconnect();
   }, []);
 
   const goTo = (id: string) => (e?: React.MouseEvent) => {
@@ -801,14 +798,12 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <p>Seu assessor financeiro e agenda num chat. Feito no Brasil.</p>
             </div>
             <div><h5>Produto</h5>{navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}</div>
-            <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href="#" onClick={(e) => { e.preventDefault(); try { localStorage.removeItem('lyvo_consent_ads_v1'); } catch { /* */ } window.location.reload(); }}>Preferências de cookies</a></div>
+            <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a></div>
             <div><h5>Contato</h5><a href="mailto:lyvo-suporte@googlegroups.com">lyvo-suporte@googlegroups.com</a><a href="https://www.instagram.com/meulyvo" target="_blank" rel="noopener noreferrer">Instagram @meulyvo</a></div>
           </div>
           <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
         </div>
       </footer>
-
-      <ConsentBanner />
 
       <div className={`lp-sticky${sticky ? ' show' : ''}`}>
         <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora · {GUARANTEE_DAYS} dias de garantia</button>
