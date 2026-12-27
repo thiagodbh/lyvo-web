@@ -181,30 +181,59 @@ const FinanceDashboard: React.FC = () => {
 
 
     const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
-    // assinaturas no Pix entram em "a pagar" como conta fixa; as de cartão já estão na fatura
-    const unpaidFixedBills = [
-        ...fixedBills,
-        ...store.getSubscriptionsByMonth(selectedMonth, selectedYear).filter(b => b.paymentMethod !== 'CARD' && chargesIn(b, monthKey)),
-    ].filter(b => !b.paidMonths.includes(monthKey));
-    // assinaturas no cartão que ainda vão cair na fatura deste mês: já contam na previsão
-    const upcomingSubs = upcomingCardCharges(store.fixedBills, creditCards, store.transactions, monthKey);
-    const upcomingByCard = (cardId: string) => upcomingSubs.filter(u => u.cardId === cardId).reduce((s, u) => s + u.value, 0);
-    const pendingCardInvoices = creditCards.map(c => {
-        const val = store.calculateCardInvoice(c.id, selectedMonth, selectedYear) + upcomingByCard(c.id);
-        const isPaid = store.isInvoicePaid(c.id, selectedMonth, selectedYear);
-        return { card: c, val, isPaid };
-    }).filter(item => !item.isPaid && item.val > 0);
 
-    const totalExpectedIncome = forecasts
-        .filter(f => f.type === 'EXPECTED_INCOME' && f.status === 'PENDING')
-        .reduce((acc, curr) => acc + curr.value, 0);
+    /** O que ainda falta entrar e sair num mês (contas não pagas, fatura em aberto, receitas/saídas previstas pendentes). */
+    const monthExpectations = (m: number, y: number) => {
+        const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+        const bills = store.getFixedBillsByMonth(m, y);
+        const fcs = store.getForecastsByMonth(m, y);
+        // assinaturas no Pix entram em "a pagar" como conta fixa; as de cartão já estão na fatura
+        const unpaid = [
+            ...bills,
+            ...store.getSubscriptionsByMonth(m, y).filter(b => b.paymentMethod !== 'CARD' && chargesIn(b, key)),
+        ].filter(b => !b.paidMonths.includes(key));
+        // assinaturas no cartão que ainda vão cair na fatura: já contam na previsão
+        const upcoming = upcomingCardCharges(store.fixedBills, store.creditCards, store.transactions, key);
+        // fatura conta pelo que FALTA pagar (pagamento parcial já saiu do saldo)
+        const invoices = store.creditCards.map(c => {
+            const total = store.calculateCardInvoice(c.id, m, y) + upcoming.filter(u => u.cardId === c.id).reduce((s, u) => s + u.value, 0);
+            const paid = store.calculateTotalPaidOnInvoice(c.id, m, y);
+            const isPaid = store.isInvoicePaid(c.id, m, y);
+            const val = Math.max(0, Math.round((total - paid) * 100) / 100);
+            return { card: c, val, isPaid };
+        }).filter(i => !i.isPaid && i.val > 0);
+        const income = fcs.filter(f => f.type === 'EXPECTED_INCOME' && f.status === 'PENDING').reduce((a, f) => a + f.value, 0);
+        const expense = unpaid.reduce((a, b) => a + b.baseValue, 0)
+            + invoices.reduce((a, i) => a + i.val, 0)
+            + fcs.filter(f => f.type === 'EXPECTED_EXPENSE' && f.status === 'PENDING').reduce((a, f) => a + f.value, 0);
+        return { unpaid, invoices, income, expense };
+    };
 
-    const totalExpectedExpense = 
-        unpaidFixedBills.reduce((acc, b) => acc + b.baseValue, 0) +
-        pendingCardInvoices.reduce((acc, c) => acc + c.val, 0) +
-        forecasts.filter(f => f.type === 'EXPECTED_EXPENSE' && f.status === 'PENDING').reduce((acc, curr) => acc + curr.value, 0);
+    const sel = monthExpectations(selectedMonth, selectedYear);
+    const upcomingSelected = upcomingCardCharges(store.fixedBills, creditCards, store.transactions, monthKey);
+    const upcomingByCard = (cardId: string) => upcomingSelected.filter(u => u.cardId === cardId).reduce((s, u) => s + u.value, 0);
+    const unpaidFixedBills = sel.unpaid;
+    const pendingCardInvoices = sel.invoices;
+    const totalExpectedIncome = sel.income;
+    const totalExpectedExpense = sel.expense;
 
-    const projectedBalance = balanceData.balance + totalExpectedIncome - totalExpectedExpense;
+    // Mês futuro (saldo acumulado): abre com o fechamento PREVISTO do mês anterior, encadeado desde o mês atual.
+    // Mês atual/passado ou modo "saldo do mês": como antes.
+    const monthsAhead = (selectedYear - today.getFullYear()) * 12 + (selectedMonth - today.getMonth());
+    let openingBalance = balanceData.balance;
+    let chainedFrom: string | null = null;
+    if (monthsAhead > 0 && store.balancePrefs.mode !== 'monthly') {
+        const cur = store.calculateBalances(today.getMonth(), today.getFullYear());
+        openingBalance = cur.balance;
+        for (let i = 0; i < monthsAhead; i++) {
+            const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+            const e = monthExpectations(d.getMonth(), d.getFullYear());
+            openingBalance += e.income - e.expense;
+        }
+        const prev = new Date(selectedYear, selectedMonth - 1, 1);
+        chainedFrom = prev.toLocaleDateString('pt-BR', { month: 'long' });
+    }
+    const projectedBalance = openingBalance + totalExpectedIncome - totalExpectedExpense;
 
     const sortedBills = [...fixedBills].sort((a, b) => a.dueDay - b.dueDay);
     const billsToShow = expandBills ? sortedBills : sortedBills.slice(0, 4);
@@ -372,7 +401,7 @@ const FinanceDashboard: React.FC = () => {
                                     // limite comprometido = faturas ainda não pagas, deste mês em diante (inclui parcelas futuras)
                                     const fromKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
                                     const committed = store.transactions
-                                        .filter((t: any) => t.relatedCardId === card.id && t.billingMonth >= fromKey && !(card.paidInvoices || []).includes(t.billingMonth))
+                                        .filter((t: any) => t.relatedCardId === card.id && t.billingMonth >= fromKey && !store.isInvoicePaid(card.id, Number(t.billingMonth.slice(5)) - 1, Number(t.billingMonth.slice(0, 4))))
                                         .reduce((acc, t) => acc + (Number(t.value) || 0), 0);
                                     const available = card.limit - committed;
                                     const percent = card.limit ? Math.min((committed / card.limit) * 100, 100) : 0;
@@ -495,6 +524,7 @@ const FinanceDashboard: React.FC = () => {
                                         <span className={projectedBalance >= 0 ? 'text-green-500' : 'text-red-500'}>{projectedBalance >= 0 ? 'Positivo' : 'Crítico'}</span>
                                     </div>
                                     <p className="text-2xl font-black text-gray-900">{formatCurrency(projectedBalance)}</p>
+                                    {chainedFrom && <p className="mt-1 text-[11px] text-gray-500">Começa com o fechamento previsto de {chainedFrom}: {formatCurrency(openingBalance)}</p>}
                                 </div>
                                 <div className="grid grid-cols-2 gap-3 mb-6">
                                     <div className="p-3 bg-green-50 rounded-xl border border-green-100/50">

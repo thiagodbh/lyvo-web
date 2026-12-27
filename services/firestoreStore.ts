@@ -758,16 +758,20 @@ class FirestoreStore {
     }
   }
 
+  // valores em centavos: soma de decimais em ponto flutuante (ex.: 0,1 + 0,2) deixava a fatura
+  // "R$ 0,00000001" acima do pago e ela nunca era marcada como paga
   calculateCardInvoice(cardId: string, month: number, year: number) {
     const monthStr = `${year}-${String(month + 1).padStart(2, "0")}`;
-    return this.transactions
+    const cents = this.transactions
       .filter((t: any) => t.relatedCardId === cardId && t.billingMonth === monthStr)
-      .reduce((acc, t) => acc + (Number(t.value) || 0), 0);
+      .reduce((acc, t) => acc + Math.round((Number(t.value) || 0) * 100), 0);
+    return cents / 100;
   }
 
   calculateTotalPaidOnInvoice(cardId: string, month: number, year: number) {
     const key = `PGTO_${cardId}_${year}-${String(month + 1).padStart(2, "0")}`;
-    return this.transactions.filter((t) => t.description.includes(key)).reduce((acc, t) => acc + t.value, 0);
+    const cents = this.transactions.filter((t) => (t.description || "").includes(key)).reduce((acc, t) => acc + Math.round((Number(t.value) || 0) * 100), 0);
+    return cents / 100;
   }
 
   getCardTransactions(cardId: string, month: number, year: number) {
@@ -782,7 +786,9 @@ class FirestoreStore {
     const currentMonthStr = `${year}-${String(month + 1).padStart(2, "0")}`;
     const totalInvoice = this.calculateCardInvoice(cardId, month, year);
     const previouslyPaid = this.calculateTotalPaidOnInvoice(cardId, month, year);
-    const totalPaidSoFar = previouslyPaid + amountPaid;
+    amountPaid = Math.round((Number(amountPaid) || 0) * 100) / 100;
+    const invoiceCents = Math.round(totalInvoice * 100);
+    const paidCents = Math.round(previouslyPaid * 100) + Math.round(amountPaid * 100);
 
     await this.addTransaction({
       type: "EXPENSE",
@@ -804,8 +810,8 @@ class FirestoreStore {
       await this.deleteTransaction(r.id);
     }
 
-    if (totalPaidSoFar < totalInvoice) {
-      const residual = Math.max(0, totalInvoice - totalPaidSoFar);
+    if (paidCents < invoiceCents) {
+      const residual = (invoiceCents - paidCents) / 100;
       await this.addTransaction(
         {
           type: "EXPENSE",
@@ -819,15 +825,22 @@ class FirestoreStore {
         1
       );
     } else {
-      const paidInvoices = card.paidInvoices.includes(currentMonthStr) ? card.paidInvoices : [...card.paidInvoices, currentMonthStr];
+      const prev = card.paidInvoices || [];
+      const paidInvoices = prev.includes(currentMonthStr) ? prev : [...prev, currentMonthStr];
       await updateDoc(doc(db, "creditCards", card.id), { paidInvoices } as any);
     }
   }
 
   isInvoicePaid(cardId: string, month: number, year: number) {
     const card = this.creditCards.find((c) => c.id === cardId);
+    if (!card) return false;
     const key = `${year}-${String(month + 1).padStart(2, "0")}`;
-    return card ? card.paidInvoices.includes(key) : false;
+    if ((card.paidInvoices || []).includes(key)) return true;
+    // pagamentos que cobrem a fatura inteira contam como pagos mesmo sem a marca
+    // (corrige faturas pagas antes da correção dos centavos)
+    const invoice = Math.round(this.calculateCardInvoice(cardId, month, year) * 100);
+    const paid = Math.round(this.calculateTotalPaidOnInvoice(cardId, month, year) * 100);
+    return invoice > 0 && paid >= invoice;
   }
 
   addCreditCardTransaction(details: any) {

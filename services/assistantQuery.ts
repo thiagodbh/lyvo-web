@@ -266,7 +266,9 @@ function answer(q: QueryDetails, d: AssistantData, today: Date, start: string, e
       const nextKey = (k: string) => { const [yy, mm] = k.split('-').map(Number); return mm === 12 ? `${yy + 1}-01` : `${yy}-${pad(mm + 1)}`; };
       const blocks = cards.map((c) => {
         const inv = (k: string) => sum(d.transactions.filter((t) => t.relatedCardId === c.id && (t as any).billingMonth === k));
-        const isPaid = (k: string) => (c.paidInvoices || []).includes(k);
+        // paga = marcada, ou pagamentos (PGTO_<cartão>_<mês>) cobrindo a fatura inteira, em centavos
+        const paidOn = (k: string) => d.transactions.filter((t) => (t.description || '').includes(`PGTO_${c.id}_${k}`)).reduce((a, t) => a + Math.round((Number(t.value) || 0) * 100), 0);
+        const isPaid = (k: string) => (c.paidInvoices || []).includes(k) || (Math.round(inv(k) * 100) > 0 && paidOn(k) >= Math.round(inv(k) * 100));
         const total = inv(month);
         const lines = [`💳 ${c.name} — fatura de ${MONTHS[m - 1]}: ${money(total)}${isPaid(month) ? ' (paga ✅)' : ` · vence dia ${pad(c.dueDay)}`}`];
         // fatura do mês já paga: o que interessa é a próxima, que está aberta
