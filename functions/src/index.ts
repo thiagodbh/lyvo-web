@@ -603,3 +603,4 @@ export { whatsappWebhook } from "./whatsapp/webhook";
 export { whatsappProcess } from "./whatsapp/processor";
 export { waLinkStart, waUnlink } from "./whatsapp/link";
 export { trackVisit, trackAttribution, metaOnBillingEvent, metaRetry, adminTracking } from "./meta";
+export { adminRecovery, trialInvitePeek, trialInviteRedeem } from "./trialInvite";

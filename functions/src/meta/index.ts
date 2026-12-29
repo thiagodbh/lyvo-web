@@ -14,6 +14,7 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { MAX_AGE_MS, backoffMs, buildPurchase, redact, sendEvents, GRAPH_VERSION, PIXEL_ID } from "./capi";
 import { isAdmin } from "../admin";
+import { markInviteConversion } from "../trialInvite";
 
 export const META_CAPI_TOKEN = defineSecret("META_CAPI_TOKEN");
 const db = () => admin.firestore();
@@ -105,6 +106,8 @@ function eventIdFor(b: any): string {
 export const metaOnBillingEvent = onDocumentWritten({ document: "billingEvents/{id}", secrets: [META_CAPI_TOKEN] }, async (e) => {
   const b = e.data?.after?.data();
   if (!b || b.isTest || b.type !== "PAYMENT_APPROVED" || !PURCHASE_RESULTS.includes(b.result)) return;
+  // conversão do teste de 48 h por convite (marca só uma vez)
+  if (b.uid) await markInviteConversion(b.uid, b.planId || null, Number(b.amount) || 0).catch(() => undefined);
   const eventId = eventIdFor(b);
   const ref = db().collection("metaEvents").doc(safeId(eventId));
   const uid = b.uid || null;

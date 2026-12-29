@@ -17,12 +17,14 @@ import LandingPage from './components/LandingPage';
 import { AppTab } from './types';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { captureAcquisition, getAcquisition } from './services/acquisition';
+import { captureInviteToken, clearInviteToken, getInviteToken, peekInvite, redeemInvite, InvitePeek } from './services/trialInvite';
 import { sendAttribution, trackCompleteRegistration } from './services/metaPixel';
 
 // Admin carregado sob demanda: não pesa o app dos clientes
 const AdminApp = React.lazy(() => import('./components/admin/AdminApp'));
 
 captureAcquisition();
+captureInviteToken();
 
 // Registra atividade real (não só no login): ao abrir e ao voltar para a aba, no máx. 1x a cada 10 min
 const ACTIVITY_THROTTLE_MS = 10 * 60 * 1000;
@@ -374,6 +376,11 @@ function App() {
   const [currentTab, setCurrentTab] = useState<AppTab>(AppTab.CHAT);
   const [subscribe, setSubscribe] = useState<{ open: boolean; preselect: string | null }>({ open: false, preselect: null });
   const [showTour, setShowTour] = useState(false);
+  // teste de 48 h por convite: dados do link (deslogado), aviso após ativar e fim do teste
+  const [invite, setInvite] = useState<InvitePeek | null>(null);
+  const [trialNotice, setTrialNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [inviteTrialEnd, setInviteTrialEnd] = useState<number | null>(null);
+  useEffect(() => { const t = getInviteToken(); if (t) peekInvite(t).then(setInvite); }, []);
   // voltou da Olimpo durante o teste: confere o pagamento e recarrega já como assinante
   usePendingCheckoutWatcher(isAuthenticated === true && isAuthorized === true, () => window.location.reload());
 
@@ -394,7 +401,22 @@ function App() {
         setIsAuthorized(null);
 
         try {
+          // veio por link de teste: ativa as 48 h nesta conta antes de checar o acesso
+          const inviteToken = getInviteToken();
+          if (inviteToken) {
+            const r = await redeemInvite(inviteToken);
+            if (r.ok && !r.paying) {
+              const fim = r.trialEndsAt ? new Date(r.trialEndsAt).toLocaleString('pt-BR', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+              setTrialNotice({ tone: 'ok', text: r.already ? `Seu teste está ativo até ${fim}.` : `Pronto! Seus 2 dias de teste estão liberados até ${fim}. Aproveite: lance um gasto falando ou digitando.` });
+            } else if (!r.ok) setTrialNotice({ tone: 'err', text: r.message || 'Não consegui ativar o teste.' });
+            if (r.reason !== 'other_account' && r.reason !== 'error') clearInviteToken();
+          }
           const allowed = await checkUserAccess(u.uid);
+          getDoc(doc(db, "users", u.uid)).then((s) => {
+            const d: any = s.data() || {};
+            const end = d.trialEndsAt?.toMillis ? d.trialEndsAt.toMillis() : 0;
+            setInviteTrialEnd(d.trialSource === 'invite' && end > Date.now() && !(d.access && ['active', 'past_due', 'courtesy'].includes(d.access.status)) ? end : null);
+          }).catch(() => undefined);
           setIsAuthorized(allowed);
           // primeira vez no app: tour guiado (uma vez por conta; o aparelho também lembra)
           if (allowed && !tourSeenLocally()) {
@@ -468,7 +490,7 @@ function App() {
   }
 
   if (!isAuthenticated) {
-    return <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} />;
+    return <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} invite={invite && ['sent', 'in_trial'].includes(invite.state) ? invite : null} />;
   }
 
   if (isAuthorized === null) {
@@ -480,7 +502,10 @@ function App() {
   }
 
   if (isAuthorized === false) {
-    return <Paywall onLogout={handleLogout} />;
+    return (<>
+      {trialNotice && <div className="fixed inset-x-0 top-0 z-[1100] bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-900 shadow" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>{trialNotice.text}</div>}
+      <Paywall onLogout={handleLogout} />
+    </>);
   }
 
   const renderContent = () => {
@@ -519,6 +544,13 @@ function App() {
           setCurrentTab(AppTab.CHAT);
           if (finished) setTimeout(() => window.dispatchEvent(new Event('lyvo:focus-chat')), 300);
         }} />
+      )}
+      {(trialNotice || inviteTrialEnd) && !subscribe.open && (
+        <div className={`fixed inset-x-0 top-0 z-[90] flex items-center justify-center gap-3 px-4 pb-2.5 text-sm font-semibold shadow ${trialNotice?.tone === 'err' ? 'bg-amber-50 text-amber-900' : 'bg-teal-600 text-white'}`} style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+          <span className="min-w-0">{trialNotice?.text || `Teste ativo · faltam ${Math.max(1, Math.round(((inviteTrialEnd || 0) - Date.now()) / 3600e3))} h`}</span>
+          {trialNotice?.tone !== 'err' && <button type="button" onClick={() => setSubscribe({ open: true, preselect: 'annual' })} className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-teal-700">Assinar</button>}
+          <button type="button" aria-label="Fechar aviso" onClick={() => { setTrialNotice(null); setInviteTrialEnd(null); }} className="shrink-0 text-lg leading-none opacity-80">×</button>
+        </div>
       )}
       {subscribe.open && <SubscribeModal preselect={subscribe.preselect} onClose={() => setSubscribe({ open: false, preselect: null })} />}
       <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-gray-100 flex items-center justify-around z-50 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
