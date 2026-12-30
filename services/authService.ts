@@ -69,6 +69,7 @@ async function ensureUserDoc(uid: string, email: string, profile?: SignUpProfile
   }
 
   const trialDays = await getTrialDays();
+  try {
   await setDoc(ref, {
     email: email.toLowerCase(),
     name: clean(profile?.name),
@@ -90,6 +91,27 @@ async function ensureUserDoc(uid: string, email: string, profile?: SignUpProfile
     lastActiveAt: serverTimestamp(),
     trialEndsAt: Timestamp.fromDate(new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000)),
   });
+  } catch (e) {
+    // O doc nasceu entre o getDoc e o setDoc (outra aba ou o checkUserAccess): grava só o perfil, sem mexer no teste.
+    if (!(await getDoc(ref)).exists()) throw e;
+    const p = profile || {};
+    await setDoc(ref, {
+      email: email.toLowerCase(),
+      name: clean(p.name), phone: clean(p.phone, 30), city: clean(p.city), state: clean(p.state, 2).toUpperCase(),
+      acquisition: getAcquisition(), attribution: attributionSnapshot(),
+      whatsappOptIn: p.whatsappOptIn === true,
+      ...(p.whatsappOptIn === true ? { whatsappOptInAt: serverTimestamp() } : {}),
+    }, { merge: true });
+  }
+}
+
+// Cadastro em andamento. O createUserWithEmailAndPassword avisa o onAuthStateChanged ANTES de o perfil ser gravado;
+// quem reage ao login (App.tsx) espera esta promise para não criar o doc ao mesmo tempo (corrida que derrubava o cadastro).
+let signUpInFlight: Promise<unknown> | null = null;
+/** Resolve quando não há cadastro em andamento. Nunca rejeita: se o cadastro falhar, a tela segue. */
+export function waitForSignUp(): Promise<void> {
+  const p = signUpInFlight;
+  return p ? p.then(() => undefined, () => undefined) : Promise.resolve();
 }
 
 class FirebaseAuthService {
@@ -102,9 +124,13 @@ class FirebaseAuthService {
   }
 
   async signUp(email: string, password: string, profile?: SignUpProfile): Promise<User> {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    await ensureUserDoc(cred.user.uid, cred.user.email ?? email, profile);
-    return toUser(cred.user);
+    const run = (async () => {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      await ensureUserDoc(cred.user.uid, cred.user.email ?? email, profile);
+      return toUser(cred.user);
+    })();
+    signUpInFlight = run; // atribuído antes de qualquer aviso do Auth (que só chega depois do primeiro await)
+    try { return await run; } finally { if (signUpInFlight === run) signUpInFlight = null; }
   }
 
   async signIn(email: string, password: string): Promise<User> {

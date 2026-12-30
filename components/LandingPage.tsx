@@ -391,9 +391,11 @@ interface LandingPageProps {
   onResetPassword?: (email: string) => Promise<void>;
   /** Link pessoal de teste (?teste=): abre o login já com o e-mail e cumprimenta pelo nome. */
   invite?: { firstName?: string; email?: string; hours?: number } | null;
+  /** Voltou do pagamento (?checkout=retorno) sem estar logado: pede login com o e-mail do cadastro. */
+  checkoutReturn?: boolean;
 }
 
-const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPassword, invite }) => {
+const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPassword, invite, checkoutReturn }) => {
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [sticky, setSticky] = useState(false);
@@ -518,6 +520,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     if (invite.email) setEmail(invite.email);
     setShowModal(true);
   }, [invite?.email]);
+
+  // voltou do pagamento sem sessão (outro navegador, ex.: link do e-mail ou o navegador do Instagram): login direto
+  useEffect(() => {
+    if (!checkoutReturn || invite) return;
+    setIsSignUp(false); setFormError(null); setErrors({});
+    setShowModal(true);
+  }, [checkoutReturn]);
 
   const goTo = (id: string) => (e?: React.MouseEvent) => {
     e?.preventDefault(); setMenu(false);
@@ -832,10 +841,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
               <img src="/brand/lyvo-icon-128.png" alt="Lyvo" width={52} height={52} style={{ display: 'block', margin: '0 auto 12px', width: 52, height: 52, objectFit: 'contain' }} />
               <div style={{ fontFamily: 'var(--display)', fontSize: 24, fontWeight: 900, color: 'var(--ink)', letterSpacing: '-0.03em', marginBottom: 4 }}>
-                {isSignUp ? 'Crie sua conta' : invite ? `Olá, ${invite.firstName || 'tudo bem'}! 👋` : 'Acesse sua conta'}
+                {isSignUp ? 'Crie sua conta' : invite ? `Olá, ${invite.firstName || 'tudo bem'}! 👋` : checkoutReturn ? 'Pagamento feito? Entre no Lyvo' : 'Acesse sua conta'}
               </div>
               <div style={{ fontSize: 14, color: 'var(--text3)' }}>
-                {isSignUp ? `Leva menos de 1 minuto · ${GUARANTEE_DAYS} dias de garantia` : invite ? `Seus ${Math.round((invite.hours || 48) / 24)} dias de teste estão liberados. Entre com sua senha para começar.` : 'Bem-vindo de volta ao Lyvo'}
+                {isSignUp ? `Leva menos de 1 minuto · ${GUARANTEE_DAYS} dias de garantia` : invite ? `Seus ${Math.round((invite.hours || 48) / 24)} dias de teste estão liberados. Entre com sua senha para começar.` : checkoutReturn ? 'Use o e-mail e a senha do seu cadastro no Lyvo. Assim que o pagamento confirmar, seu acesso abre.' : 'Bem-vindo de volta ao Lyvo'}
               </div>
             </div>
 
@@ -943,7 +952,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
 
               <button type="submit" disabled={submitting}
                 style={{ width: '100%', padding: '15px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--pill)', fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, cursor: 'pointer', opacity: submitting ? 0.6 : 1, transition: 'background .15s' }}>
-                {submitting ? 'Aguarde…' : isSignUp ? (chosenPlan?.id === monthlyId ? 'Criar conta e assinar o mensal' : 'Criar conta e assinar o anual') : invite ? 'Entrar e ativar meu teste' : 'Entrar na minha conta'}
+                {submitting ? 'Aguarde…' : isSignUp ? (chosenPlan?.id === monthlyId ? 'Criar conta e assinar o mensal' : 'Criar conta e assinar o anual') : invite ? 'Entrar e ativar meu teste' : checkoutReturn ? 'Entrar e acessar o Lyvo' : 'Entrar na minha conta'}
               </button>
               {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '10px 0 0' }}>Depois do cadastro você vai direto para o pagamento (Pix ou cartão).</p>}
             </form>

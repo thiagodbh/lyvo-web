@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  takePlanIntent, CHECKOUT_FLAG, OlimpoCheckoutModal, PER, brl, routesFor, useBillingConfig, useProfileBasics, useStartCheckout,
+  takePlanIntent, CHECKOUT_FLAG, OlimpoCheckoutModal, PER, brl, primaryProviderLabel, routesFor, useBillingConfig, useProfileBasics, useStartCheckout,
   verifyPayment, visiblePlans,
 } from "./Checkout";
 
@@ -11,7 +11,7 @@ type Props = {
 export default function Paywall({ onLogout }: Props) {
   const { cfg, loaded } = useBillingConfig();
   const profile = useProfileBasics();
-  const { start, olimpoPlan, closeOlimpo } = useStartCheckout(cfg);
+  const { start, olimpoPlan, closeOlimpo, linkModal } = useStartCheckout(cfg);
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
 
@@ -49,7 +49,7 @@ export default function Paywall({ onLogout }: Props) {
     if (!intent) return;
     const list = visiblePlans(cfg);
     const plan = list.find((p) => p.id === intent) || list.find((p) => p.highlight) || list[0];
-    if (plan) start(plan);
+    if (plan) start(plan, { gesture: false }); // sem toque: mostra o botão (aba nova seria bloqueada)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
@@ -131,7 +131,7 @@ export default function Paywall({ onLogout }: Props) {
         </div>
 
         <div className="text-sm text-gray-500 space-y-1">
-          <p>🔐 Pagamento processado pela Olimpo Pay. O Lyvo não armazena dados do seu cartão.</p>
+          <p>🔐 Pagamento processado pela {primaryProviderLabel(cfg)}. O Lyvo não armazena dados do seu cartão.</p>
           <p>✅ Sem fidelidade. Cancele quando quiser</p>
         </div>
 
@@ -143,6 +143,7 @@ export default function Paywall({ onLogout }: Props) {
       {olimpoPlan && (
         <OlimpoCheckoutModal plan={olimpoPlan} profile={profile} fallback={routesFor(cfg, olimpoPlan).slice(1)} onClose={closeOlimpo} />
       )}
+      {linkModal}
     </div>
   );
 }

@@ -2,12 +2,12 @@ import { checkUserAccess } from "./services/accessControl";
 import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import Paywall from './components/Paywall';
 import ProfileSettings from './components/ProfileSettings';
-import { SubscribeModal, takePlanIntent, usePendingCheckoutWatcher } from './components/Checkout';
+import { CheckoutWaiting, SubscribeModal, cameFromCheckoutReturn, captureCheckoutReturn, takePlanIntent, usePendingCheckoutWatcher } from './components/Checkout';
 import { hasAccess } from './services/accessControl';
 import { db } from './services/firebase';
 import { store } from './services/firestoreStore';
 import React, { useState, useEffect } from 'react';
-import { authService } from './services/authService';
+import { authService, waitForSignUp } from './services/authService';
 import { Settings, LogOut, X, Copy, Check, Compass } from 'lucide-react';
 import AppTour, { tourSeenLocally } from './components/AppTour';
 import ChatInterface from './components/ChatInterface';
@@ -25,6 +25,7 @@ const AdminApp = React.lazy(() => import('./components/admin/AdminApp'));
 
 captureAcquisition();
 captureInviteToken();
+captureCheckoutReturn(); // ?checkout=retorno: volta do pagamento → tela "Confirmando pagamento"
 
 // Registra atividade real (não só no login): ao abrir e ao voltar para a aba, no máx. 1x a cada 10 min
 const ACTIVITY_THROTTLE_MS = 10 * 60 * 1000;
@@ -394,6 +395,10 @@ function App() {
           return;
         }
 
+        // cadastro em andamento: espera o perfil ser gravado antes de tocar em users/{uid}
+        await waitForSignUp();
+        if (authService.getCurrentUser()?.uid !== u.uid) return; // saiu ou trocou de conta enquanto esperava
+
         pingActivity(u.uid);
 
         store.setUser(u.uid);
@@ -490,7 +495,7 @@ function App() {
   }
 
   if (!isAuthenticated) {
-    return <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} invite={invite && ['sent', 'in_trial'].includes(invite.state) ? invite : null} />;
+    return <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} invite={invite && ['sent', 'in_trial'].includes(invite.state) ? invite : null} checkoutReturn={cameFromCheckoutReturn()} />;
   }
 
   if (isAuthorized === null) {
@@ -505,6 +510,7 @@ function App() {
     return (<>
       {trialNotice && <div className="fixed inset-x-0 top-0 z-[1100] bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-900 shadow" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>{trialNotice.text}</div>}
       <Paywall onLogout={handleLogout} />
+      <CheckoutWaiting />
     </>);
   }
 
@@ -553,6 +559,7 @@ function App() {
         </div>
       )}
       {subscribe.open && <SubscribeModal preselect={subscribe.preselect} onClose={() => setSubscribe({ open: false, preselect: null })} />}
+      <CheckoutWaiting />
       <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-gray-100 flex items-center justify-around z-50 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <NavButton tab={AppTab.CHAT} icon={(a) => <ChatNavIcon active={a} />} label="Chat" />
         <NavButton tab={AppTab.FINANCE} icon={(a) => <FinancasNavIcon active={a} />} label="Finanças" />

@@ -1,7 +1,7 @@
 // Checkout único do Lyvo: usado no paywall, no perfil (durante o teste) e a partir da landing.
 // Planos, preços e gateways vêm de config/billing (editados no admin → Planos/Gateways).
-import { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
+import { useEffect, useRef, useState } from "react";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { auth, db } from "../services/firebase";
 import { sendAttribution, trackInitiateCheckout } from "../services/metaPixel";
@@ -34,7 +34,7 @@ export type BillingConfig = {
   trialDays?: number;
 };
 
-// Usado se config/billing ainda não existir (ou não carregar): Olimpo Pay principal, LastLink de reserva
+// Usado se config/billing ainda não existir (ou não carregar): Lastlink principal (a Olimpo Pay fica de reserva)
 export const FALLBACK_BILLING: BillingConfig = {
   plans: [
     { id: "annual", name: "Plano Anual", price: 197.9, interval: "year", installmentsText: "ou até 5x no cartão", highlight: true, active: true,
@@ -44,10 +44,20 @@ export const FALLBACK_BILLING: BillingConfig = {
       features: ["Cancele quando quiser. Sem fidelidade."],
       checkout: { lastlink: "https://lastlink.com/p/CE5BD085C/checkout-payment/" } },
   ],
-  providerOrder: ["olimpopay", "lastlink"],
+  providerOrder: ["lastlink", "olimpopay"],
   providers: { olimpopay: { enabled: true, mode: "api" }, lastlink: { enabled: true, mode: "link" } },
   trialDays: 3,
 };
+
+export const PROVIDER_LABEL: Record<ProviderId, string> = {
+  olimpopay: "Olimpo Pay", lastlink: "Lastlink", kiwify: "Kiwify", hotmart: "Hotmart", cakto: "Cakto",
+};
+/** Quem processa o pagamento hoje (o 1º gateway do 1º plano visível), para o rodapé "Pagamento processado por…". */
+export function primaryProviderLabel(cfg: BillingConfig): string {
+  const plan = visiblePlans(cfg)[0];
+  const r = plan ? routesFor(cfg, plan)[0] : null;
+  return r ? PROVIDER_LABEL[r.provider] : "parceiro de pagamento seguro";
+}
 
 export const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const PER: Record<string, string> = { month: "/ mês", quarter: "/ trimestre", semester: "/ semestre", year: "/ ano", lifetime: "" };
@@ -101,20 +111,200 @@ export function takePlanIntent(): string | null {
   return v;
 }
 
-/** Confere o pagamento na Olimpo Pay. Retorna true se o acesso pago já foi liberado. */
-export async function verifyPayment(): Promise<boolean> {
-  const r: any = (await httpsCallable(getFunctions(), "olimpoSyncMine")({})).data;
-  return !!r?.hasAccess;
+/** Conta é ASSINANTE (no teste, hasAccess já é true e não serve). Mesma leitura do servidor: só o webhook grava `access`. */
+export function isPaidAccess(d: any, now = Date.now()): boolean {
+  if (!d) return false;
+  const a = d.access;
+  if (!a) return d.active === true;
+  const end = a.currentPeriodEnd?.toMillis ? a.currentPeriodEnd.toMillis() : Number(a.currentPeriodEnd || 0);
+  return ["active", "past_due", "courtesy"].includes(a.status) && (!end || end > now);
 }
 
-/** Confere na Olimpo e diz se a conta virou ASSINANTE (no trial, hasAccess já é true e não serve). */
-export async function verifyPaid(): Promise<boolean> {
-  await httpsCallable(getFunctions(), "olimpoSyncMine")({});
+/** Pede à Olimpo uma conferência (só serve para compra feita lá; falha em silêncio) e lê o que o servidor gravou. */
+async function readPaid(): Promise<{ paid: boolean; doc: any }> {
+  try { await httpsCallable(getFunctions(), "olimpoSyncMine", { timeout: 8000 })({}); } catch { /* Lastlink ou Olimpo fora: vale o webhook */ }
   const uid = auth.currentUser?.uid;
-  if (!uid) return false;
-  const a: any = (await getDoc(doc(db, "users", uid))).data()?.access;
-  const end = a?.currentPeriodEnd?.toMillis ? a.currentPeriodEnd.toMillis() : Number(a?.currentPeriodEnd || 0);
-  return !!a && ["active", "past_due", "courtesy"].includes(a.status) && (!end || end > Date.now());
+  if (!uid) return { paid: false, doc: null };
+  const d = (await getDoc(doc(db, "users", uid))).data() || null;
+  return { paid: isPaidAccess(d), doc: d };
+}
+/** Paywall: o acesso (pago) já foi liberado? */
+export async function verifyPayment(): Promise<boolean> { return (await readPaid()).paid; }
+/** Durante o teste: a conta já virou assinante? */
+export async function verifyPaid(): Promise<boolean> { return (await readPaid()).paid; }
+
+// ─── Compra por link (Lastlink): tela de espera + retorno ────────────────────
+// A Lastlink não documenta redirecionamento depois do pagamento aprovado. Então:
+// 1) o pagamento abre em outra aba e esta aba vira "Confirmando pagamento", que acompanha users/{uid} em tempo real;
+// 2) https://www.meulyvo.com/?checkout=retorno leva à mesma tela (para pôr na entrega do produto / página de obrigado).
+// O acesso é liberado SÓ pelo webhook no servidor; esta tela apenas observa. A marca fica no localStorage
+// (o sessionStorage não existe em outra aba nem sobrevive ao navegador do Instagram recarregar a página).
+const PENDING_KEY = "lyvo_checkout_pending_v1";
+const PENDING_TTL = 6 * 3600e3;
+const PENDING_EVENT = "lyvo-checkout-pending";
+export type PendingCheckout = { at: number; plan?: string; url?: string; provider?: string; via?: "click" | "return"; hidden?: boolean };
+
+export function getPendingCheckout(): PendingCheckout | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PENDING_KEY) || "null");
+    if (!v?.at || Date.now() - v.at > PENDING_TTL) { localStorage.removeItem(PENDING_KEY); return null; }
+    return v;
+  } catch { return null; }
+}
+export function setPendingCheckout(p: PendingCheckout) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch { /* */ }
+  window.dispatchEvent(new CustomEvent(PENDING_EVENT));
+}
+export function clearPendingCheckout() {
+  try { localStorage.removeItem(PENDING_KEY); } catch { /* */ }
+  window.dispatchEvent(new CustomEvent(PENDING_EVENT));
+}
+
+/** ?checkout=retorno (voltou do pagamento): marca a espera e limpa a URL. Chamado uma vez ao carregar. */
+export function captureCheckoutReturn(): boolean {
+  const q = new URLSearchParams(window.location.search);
+  if (q.get("checkout") !== "retorno") return false;
+  const cur = getPendingCheckout();
+  setPendingCheckout({ ...(cur || {}), at: cur?.at || Date.now(), via: cur?.via || "return", hidden: false });
+  try { sessionStorage.setItem("lyvo_checkout_return", "1"); } catch { /* */ }
+  q.delete("checkout");
+  try { window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : "") + window.location.hash); } catch { /* */ }
+  return true;
+}
+/** Chegou pelo link de retorno nesta aba (para a landing pedir login com o e-mail do cadastro). */
+export function cameFromCheckoutReturn(): boolean {
+  try { return sessionStorage.getItem("lyvo_checkout_return") === "1"; } catch { return false; }
+}
+
+/** Checkout da Lastlink já com nome, e-mail e celular do cadastro (parâmetros documentados por ela: name, email, phone). */
+export function prefillCheckoutUrl(url: string, provider: ProviderId, who: { name?: string; email?: string; phone?: string }): string {
+  if (provider !== "lastlink") return url;
+  try {
+    const u = new URL(url);
+    const add: [string, string][] = [];
+    if (who.name?.trim()) add.push(["name", who.name.trim()]);
+    if (who.email?.trim()) add.push(["email", who.email.trim().toLowerCase()]);
+    const d = (who.phone || "").replace(/\D/g, "");
+    if (d.length === 10 || d.length === 11) add.push(["phone", `55${d}`]);
+    else if ((d.length === 12 || d.length === 13) && d.startsWith("55")) add.push(["phone", d]);
+    add.forEach(([k]) => u.searchParams.delete(k));
+    // encodeURIComponent (espaço vira %20, não "+"), como no exemplo da Lastlink
+    const extra = add.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+    const base = u.toString();
+    return extra ? `${base}${u.search ? "&" : "?"}${extra}` : base;
+  } catch { return url; }
+}
+
+/** Espera de pagamento em tempo real (users/{uid}). Some sozinha quando o servidor libera o acesso. */
+export function CheckoutWaiting({ onPaid }: { onPaid?: () => void }) {
+  const [pending, setPending] = useState<PendingCheckout | null>(() => getPendingCheckout());
+  const [paid, setPaid] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [showOther, setShowOther] = useState(false);
+  const [otherEmail, setOtherEmail] = useState("");
+  const [claimMsg, setClaimMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const done = useRef(false);
+
+  useEffect(() => {
+    const sync = () => setPending(getPendingCheckout());
+    window.addEventListener(PENDING_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(PENDING_EVENT, sync); window.removeEventListener("storage", sync); };
+  }, []);
+
+  // acompanha o doc do usuário: o webhook grava `access` e a tela reage na hora (Pix ou cartão, nesta aba ou ao voltar)
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!pending || !uid) return;
+    const unsub = onSnapshot(doc(db, "users", uid), (s) => {
+      const isPaid = isPaidAccess(s.data());
+      if (isPaid && !done.current) {
+        done.current = true;
+        clearPendingCheckout();
+        setPaid(true);
+        setTimeout(() => { if (onPaid) onPaid(); else window.location.replace(window.location.origin + "/"); }, 1600);
+      }
+    }, () => { /* sem permissão/offline: o botão "Já paguei" continua funcionando */ });
+    return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending?.at]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const id = setInterval(() => setElapsed(Date.now() - pending.at), 5000);
+    setElapsed(Date.now() - pending.at);
+    return () => clearInterval(id);
+  }, [pending?.at]);
+
+  if (paid) {
+    return (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+        <div className="w-full max-w-sm space-y-2 rounded-2xl bg-white p-6 text-center shadow-2xl">
+          <div className="text-4xl">🎉</div>
+          <p className="text-lg font-bold text-emerald-800">Pagamento confirmado!</p>
+          <p className="text-sm text-gray-600">Sua assinatura está ativa. Abrindo o Lyvo…</p>
+        </div>
+      </div>
+    );
+  }
+  if (!pending || pending.hidden) return null;
+
+  const email = auth.currentUser?.email || "";
+  const claim = async (e: any) => {
+    e.preventDefault();
+    setClaiming(true); setClaimMsg(null);
+    try {
+      const r: any = (await httpsCallable(getFunctions(), "claimPurchase", { timeout: 20000 })({ email: otherEmail })).data;
+      setClaimMsg({ ok: !!r?.ok, text: r?.message || (r?.ok ? "Compra encontrada. Liberando…" : "Não encontramos essa compra.") });
+    } catch { setClaimMsg({ ok: false, text: "Não conseguimos conferir agora. Tente de novo em instantes." }); }
+    finally { setClaiming(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-6 text-left shadow-2xl sm:rounded-2xl" role="dialog" aria-label="Confirmando pagamento">
+        <div className="flex items-center gap-3">
+          <span className="h-6 w-6 shrink-0 animate-spin rounded-full border-[3px] border-teal-600 border-t-transparent" aria-hidden />
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">Confirmando pagamento</h2>
+            <p className="text-sm text-gray-500">Assim que for aprovado, o Lyvo abre aqui sozinho.</p>
+          </div>
+        </div>
+        <ul className="space-y-1.5 rounded-xl bg-gray-50 p-4 text-sm text-gray-700">
+          <li>⚡ <strong>Pix:</strong> costuma confirmar em segundos depois de pago.</li>
+          <li>💳 <strong>Cartão:</strong> pode levar alguns minutos.</li>
+          <li>📧 Pague com o e-mail do seu cadastro{email ? <>: <strong className="break-words">{email}</strong></> : null}.</li>
+        </ul>
+        {pending.url && (
+          <a href={pending.url} target="_blank" rel="noopener noreferrer" className="block w-full rounded-xl bg-lyvo-primary py-3 text-center font-bold text-white hover:bg-lyvo-dark">
+            Abrir a página de pagamento
+          </a>
+        )}
+        {elapsed > 2 * 60e3 && (
+          <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p>Já pagou e ainda não abriu?</p>
+            {!showOther ? (
+              <button type="button" onClick={() => setShowOther(true)} className="font-bold underline">Paguei com outro e-mail</button>
+            ) : (
+              <form onSubmit={claim} className="space-y-2">
+                <input type="email" required value={otherEmail} onChange={(e) => setOtherEmail(e.target.value)} placeholder="E-mail usado no pagamento"
+                  className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 outline-none focus:border-teal-600" aria-label="E-mail usado no pagamento" />
+                <button type="submit" disabled={claiming} className="w-full rounded-lg bg-gray-900 py-2.5 font-semibold text-white disabled:opacity-60">
+                  {claiming ? "Procurando…" : "Procurar minha compra"}
+                </button>
+              </form>
+            )}
+            {claimMsg && <p className={claimMsg.ok ? "text-emerald-800" : ""}>{claimMsg.text}</p>}
+            <p className="text-xs">Se nada resolver, escreva para <strong className="select-all">lyvo-suporte@googlegroups.com</strong> que liberamos à mão.</p>
+          </div>
+        )}
+        <button type="button" onClick={() => setPendingCheckout({ ...pending, hidden: true })} className="w-full text-sm text-gray-400 hover:text-gray-600">
+          Fechar (continuo conferindo em segundo plano)
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const startedAt = (): number => { try { return Number(sessionStorage.getItem(CHECKOUT_FLAG) || 0); } catch { return 0; } };
@@ -161,18 +351,51 @@ export function useProfileBasics() {
   return profile;
 }
 
-/** Inicia a compra: Olimpo Pay (pede CPF) ou link do gateway, conforme a ordem configurada no admin. */
+/**
+ * Inicia a compra: Olimpo Pay (pede CPF) ou link do gateway, conforme a ordem configurada no admin.
+ * Link (Lastlink): abre em OUTRA aba já preenchido e esta aba vira a espera. Se não veio de um toque
+ * (ex.: plano escolhido na landing antes do cadastro), o navegador bloquearia a aba nova: mostra um botão.
+ */
 export function useStartCheckout(cfg: BillingConfig) {
   const [olimpoPlan, setOlimpoPlan] = useState<PaywallPlan | null>(null);
-  const start = (plan: PaywallPlan) => {
+  const [linkPlan, setLinkPlan] = useState<{ plan: PaywallPlan; url: string; provider: ProviderId } | null>(null);
+  const profile = useProfileBasics();
+  const open = (plan: PaywallPlan, url: string, provider: ProviderId) => {
+    markCheckout(plan, provider);
+    setPendingCheckout({ at: Date.now(), plan: plan.id, url, provider, via: "click" });
+  };
+  const start = (plan: PaywallPlan, opts: { gesture?: boolean } = { gesture: true }) => {
     const [primary] = routesFor(cfg, plan);
     if (!primary) return;
     if (primary.provider === "olimpopay") { setOlimpoPlan(plan); return; }
-    try { sessionStorage.setItem(CHECKOUT_FLAG, String(Date.now())); } catch { /* */ }
-    markCheckout(plan, primary.provider);
-    window.open(primary.url, "_blank", "noopener,noreferrer");
+    const url = prefillCheckoutUrl(primary.url!, primary.provider, { name: profile.name, phone: profile.phone, email: auth.currentUser?.email || "" });
+    if (!opts.gesture) { setLinkPlan({ plan, url, provider: primary.provider }); return; }
+    let w: Window | null = null;
+    try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch { /* */ }
+    if (!w) { setLinkPlan({ plan, url, provider: primary.provider }); return; } // bloqueado: pede o toque
+    open(plan, url, primary.provider);
   };
-  return { start, olimpoPlan, closeOlimpo: () => setOlimpoPlan(null) };
+  const linkModal = linkPlan ? (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onMouseDown={() => setLinkPlan(null)}>
+      <div className="w-full max-w-md space-y-4 rounded-t-2xl bg-white p-6 text-left shadow-2xl sm:rounded-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-start gap-3">
+          <img src="/brand/lyvo-icon-128.png" alt="" className="h-10 w-10 object-contain" />
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">{linkPlan.plan.name} · {brl(linkPlan.plan.price)} {PER[linkPlan.plan.interval] || ""}</h2>
+            <p className="mt-0.5 text-sm text-gray-500">Pix ou cartão, na página segura da {PROVIDER_LABEL[linkPlan.provider]}. Seus dados já vão preenchidos.</p>
+          </div>
+        </div>
+        <a href={linkPlan.url} target="_blank" rel="noopener noreferrer"
+          onClick={() => { open(linkPlan.plan, linkPlan.url, linkPlan.provider); setLinkPlan(null); }}
+          className="block w-full rounded-xl bg-lyvo-primary py-3.5 text-center font-bold text-white hover:bg-lyvo-dark">
+          Ir para o pagamento
+        </a>
+        <p className="text-center text-xs font-semibold text-teal-700">🛡️ {GUARANTEE}</p>
+        <button type="button" onClick={() => setLinkPlan(null)} className="w-full text-sm text-gray-400 hover:text-gray-600">Cancelar</button>
+      </div>
+    </div>
+  ) : null;
+  return { start, olimpoPlan, closeOlimpo: () => setOlimpoPlan(null), linkModal };
 }
 
 export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
@@ -331,7 +554,7 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
 export function SubscribeModal({ onClose, preselect }: { onClose: () => void; preselect?: string | null }) {
   const { cfg } = useBillingConfig();
   const profile = useProfileBasics();
-  const { start, olimpoPlan, closeOlimpo } = useStartCheckout(cfg);
+  const { start, olimpoPlan, closeOlimpo, linkModal } = useStartCheckout(cfg);
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const plans = visiblePlans(cfg);
@@ -340,7 +563,7 @@ export function SubscribeModal({ onClose, preselect }: { onClose: () => void; pr
   useEffect(() => {
     if (!preselect || preselect === "any") return;
     const p = plans.find((x) => x.id === preselect);
-    if (p) start(p);
+    if (p) start(p, { gesture: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselect, plans.length]);
 
@@ -387,11 +610,12 @@ export function SubscribeModal({ onClose, preselect }: { onClose: () => void; pr
           </button>
           {msg && <p className="mt-2 text-xs text-gray-500">{msg}</p>}
         </div>
-        <p className="mt-4 text-center text-xs text-gray-400">🔐 Pagamento processado pela Olimpo Pay. O Lyvo não armazena dados do seu cartão.</p>
+        <p className="mt-4 text-center text-xs text-gray-400">🔐 Pagamento processado pela {primaryProviderLabel(cfg)}. O Lyvo não armazena dados do seu cartão.</p>
       </div>
       {olimpoPlan && (
         <OlimpoCheckoutModal plan={olimpoPlan} profile={profile} fallback={routesFor(cfg, olimpoPlan).slice(1)} onClose={closeOlimpo} />
       )}
+      {linkModal}
     </div>
   );
 }
