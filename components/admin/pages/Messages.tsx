@@ -12,7 +12,7 @@ import {
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   DEFAULT_TEMPLATES, JOURNEYS, JOURNEY_BY_ID, JourneyId, MessagingConfig, MessageLogEntry, PHASE_STYLE, QueueItem, STEPS, STEP_BY_ID,
-  StageId, VARIABLES, buildQueue, buildVars, mergeMessaging, phoneDigits, render, stageConversion, stageOf, variantLabel, waLink,
+  StageId, VARIABLES, MARKETING_GAP_H, buildQueue, buildVars, mergeMessaging, phoneDigits, render, stageConversion, stageOf, variantLabel, waLink,
 } from '../messaging/funnel';
 import { userDeviceLabel } from '../deviceUtil';
 import { copyText, Initials, StageChip, WhatsAppBubble } from '../messaging/parts';
@@ -191,6 +191,7 @@ function QueueTab({ queue, messaging, onSent, cfg }: {
             <div className="flex flex-wrap items-center gap-2"><StageChip stage={JOURNEY_BY_ID[journey]} />{JOURNEY_BY_ID[journey].transactional ? <Pill tone="blue">sobre a conta do cliente</Pill> : <Pill>marketing</Pill>}</div>
             <div className="mt-2 text-sm text-slate-700"><strong>Objetivo:</strong> {JOURNEY_BY_ID[journey].goal}.</div>
             <div className="mt-0.5 text-xs text-slate-500">Quem entra: {JOURNEY_BY_ID[journey].rule}.</div>
+            {!JOURNEY_BY_ID[journey].transactional && <div className="mt-0.5 text-xs text-slate-500">Trava: no máximo 1 mensagem de marketing a cada {MARKETING_GAP_H / 24} dias por pessoa, somando todas as réguas.</div>}
             <ol className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
               {STEPS.filter((s) => s.journey === journey).map((s, i) => (
                 <li key={s.id} className="rounded-md bg-slate-50 px-2 py-1 text-slate-600 ring-1 ring-slate-200"><b className="text-slate-800">{i + 1}.</b> {s.label} <span className="text-slate-400">· {s.when}</span></li>
@@ -294,7 +295,7 @@ function TemplatesTab({ messaging, users, cfg, onSaved }: { messaging: Messaging
   // prévia com um cliente real parecido (ou um exemplo)
   const sample = useMemo<UserRow>(() => {
     const withName = users.filter((u) => u.name && u.phone);
-    const paying = ['renovacao', 'vencido', 'cancelou', 'boas_vindas', 'sumido', 'habito', 'acolhimento', 'indicacao'].includes(step.journey);
+    const paying = ['renovacao', 'vencido', 'cancelou', 'boas_vindas', 'sumido', 'habito', 'indicacao'].includes(step.journey);
     return withName.find((u) => (paying ? u.everPaid : !u.everPaid)) || withName[0] || users[0];
   }, [users, step.journey]);
   const now = Date.now();
@@ -459,7 +460,7 @@ function SettingsTab({ messaging, onSaved }: { messaging: MessagingConfig; onSav
           <Field label="Nome de quem assina" hint="Entra na variável {atendente}. Mensagem assinada por uma pessoa responde melhor que “Equipe”.">
             <input className={inputCls} value={c.senderName} onChange={(e) => setC({ ...c, senderName: e.target.value })} />
           </Field>
-                    <Field label="Assinante entra em “Sumidos” após (dias sem abrir o app)" hint="Primeira mensagem nesse dia; as próximas saem 5, 15 e 30 dias depois. Volta a contar do zero quando a pessoa usa o app.">
+                    <Field label="Assinante entra em “Sumidos” após (dias sem abrir o app)" hint="Primeira mensagem nesse dia; a segunda, 14 dias depois. Volta a contar do zero quando a pessoa usa o app.">
             <input type="number" min={2} max={60} className={inputCls} value={c.inactiveDays} onChange={(e) => setC({ ...c, inactiveDays: Math.max(2, Math.min(60, Number(e.target.value) || 5)) })} />
           </Field>
           <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">

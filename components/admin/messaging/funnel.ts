@@ -10,7 +10,7 @@ import type { BillingConfig, BillingEvent, Subscription, UserRow } from '../type
 import { INSTALL_VARIANT_LABEL, InstallVariant, installVariant } from '../deviceUtil';
 
 export type Phase = 'Conversão' | 'Ativação' | 'Hábito' | 'Retenção' | 'Recuperação' | 'Acolhimento';
-export type JourneyId = 'renovacao' | 'vencido' | 'cancelou' | 'boas_vindas' | 'carrinho' | 'teste' | 'sumido' | 'habito' | 'acolhimento' | 'indicacao';
+export type JourneyId = 'renovacao' | 'vencido' | 'cancelou' | 'boas_vindas' | 'carrinho' | 'teste' | 'sumido' | 'habito' | 'indicacao';
 /** compatibilidade: o histórico antigo guarda a etapa; hoje a "etapa" é o id do passo da régua */
 export type StageId = string;
 
@@ -42,6 +42,8 @@ export interface Step {
   variants?: InstallVariant[];
   /** precisa do link de teste de 48 h */
   needsInvite?: boolean;
+  /** pode sair mesmo dentro do intervalo mínimo entre mensagens de marketing (prazo real, ex.: fim do teste) */
+  urgent?: boolean;
 }
 
 export const PHASE_STYLE: Record<Phase, { chip: string; dot: string }> = {
@@ -54,40 +56,39 @@ export const PHASE_STYLE: Record<Phase, { chip: string; dot: string }> = {
 };
 
 const H = 3600e3;
+/** intervalo mínimo entre duas mensagens de marketing para a mesma pessoa (todas as réguas somadas) */
+export const MARKETING_GAP_H = 72;
 const DAY = 24 * H;
 
 // ─── réguas (ordem = prioridade: cada pessoa aparece só na primeira que tiver algo pendente) ─────────────
 export const JOURNEYS: Journey[] = [
   { id: 'renovacao', label: 'Renovação e pagamento', phase: 'Recuperação', transactional: true,
-    goal: 'Avisar antes de renovar e resolver pagamento que não passou, sem perder o cliente',
-    rule: 'Assinante a 3 dias da renovação (anual: 7), ou renovação não confirmada dentro da carência' },
+    goal: 'Avisar a renovação do anual e resolver pagamento que não passou',
+    rule: 'Anual a 7 dias de renovar (o mensal não recebe aviso todo mês), ou renovação não confirmada' },
   { id: 'vencido', label: 'Plano vencido', phase: 'Recuperação', transactional: true,
     goal: 'Trazer de volta quem deixou vencer, principalmente no mensal',
-    rule: 'Já pagou, o acesso venceu há até 45 dias' },
+    rule: 'Já pagou, o acesso venceu há até 30 dias' },
   { id: 'cancelou', label: 'Cancelou', phase: 'Retenção', transactional: true,
     goal: 'Entender o motivo e manter a porta aberta',
     rule: 'Cancelou a renovação, mas ainda está no período pago' },
   { id: 'boas_vindas', label: 'Boas-vindas', phase: 'Ativação', transactional: true,
-    goal: 'Receber bem, colocar o Lyvo na tela inicial e fazer o primeiro registro acontecer',
-    rule: 'Primeiro pagamento confirmado há até 4 dias' },
+    goal: 'Receber bem e colocar o Lyvo na tela inicial',
+    rule: 'Primeiro pagamento confirmado há até 3 dias' },
   { id: 'carrinho', label: 'Carrinho abandonado', phase: 'Conversão', transactional: false,
-    goal: 'Recuperar a venda em até 15 dias; o teste de 48 h entra no fim, como penúltima cartada',
+    goal: 'Recuperar a venda em até 15 dias; o teste de 48 h é a penúltima cartada',
     rule: 'Criou a conta ou abriu o pagamento e não comprou (conta a partir da última vez que abriu o pagamento)' },
   { id: 'teste', label: 'Teste de 48 h', phase: 'Conversão', transactional: false,
-    goal: 'Fazer o teste ser usado de verdade e converter no fim dele',
+    goal: 'Fazer o teste ser usado e converter no fim dele',
     rule: 'Ativou o link de teste (ou está em período de teste) e ainda não pagou' },
   { id: 'sumido', label: 'Sumidos', phase: 'Retenção', transactional: false,
-    goal: 'Lembrar como é simples ter o controle e trazer de volta antes de virar cancelamento',
-    rule: 'Assinante ou cortesia sem abrir o app há 5 dias ou mais (ajustável em Configurar)' },
+    goal: 'Lembrar como é simples e trazer de volta antes de virar cancelamento',
+    rule: 'Assinante ou cortesia sem abrir o app há 7 dias ou mais (ajustável em Configurar)' },
   { id: 'habito', label: 'Hábito 21 dias', phase: 'Hábito', transactional: false,
-    goal: 'Uma dica por vez até registrar virar rotina',
-    rule: 'Assinante novo, do 2º ao 21º dia depois do primeiro pagamento' },
-  { id: 'acolhimento', label: 'Acolhimento', phase: 'Acolhimento', transactional: false,
-    goal: 'Celebrar conquistas e ouvir o cliente',
-    rule: 'Assinante que bateu um marco (50 registros, 1 mês de Lyvo)' },
+    goal: 'Três toques em 3 semanas até registrar virar rotina',
+    rule: 'Assinante novo, do 3º ao 21º dia depois do primeiro pagamento' },
   { id: 'indicacao', label: 'Indicação', phase: 'Acolhimento', transactional: false,
-    goal: 'Transformar fãs em canal de aquisição',
-    rule: 'Pagante há mais de 20 dias com 30+ registros (no máximo a cada 90 dias)' },
+    goal: 'Agradecer quem usa muito e pedir indicação',
+    rule: 'Pagante há mais de 30 dias com 50+ registros (no máximo a cada 120 dias)' },
 ];
 export const JOURNEY_BY_ID = Object.fromEntries(JOURNEYS.map((j) => [j.id, j])) as Record<JourneyId, Journey>;
 
@@ -96,101 +97,65 @@ const isPaying = (u: UserRow) => u.hasAccess && ['active', 'past_due', 'canceled
 const INSTALL_VARIANTS: InstallVariant[] = ['ios', 'android_chrome', 'android_samsung', 'android_other', 'desktop', 'unknown'];
 
 export const STEPS: Step[] = [
-  // Renovação e pagamento
-  { id: 'ren_aviso', journey: 'renovacao', label: 'Aviso de renovação', when: '3 dias antes (anual: 7)', offsetH: 0,
-    goal: 'Transparência que evita estorno e reclamação', cond: (u) => u.status === 'active' },
+  // Renovação e pagamento (o mensal não recebe aviso todo mês: seria 1 mensagem por mês só para isso)
+  { id: 'ren_aviso', journey: 'renovacao', label: 'Aviso de renovação (anual)', when: '7 dias antes, só no anual', offsetH: 0,
+    goal: 'Transparência que evita estorno e reclamação', cond: (u) => u.status === 'active' && u.planId === 'annual' },
   { id: 'ren_falhou', journey: 'renovacao', label: 'Pagamento não passou', when: 'no dia em que a renovação falha', offsetH: 0,
     goal: 'Resolver rápido, sem constranger', cond: (u) => u.status === 'past_due' },
-  { id: 'ren_falhou_2', journey: 'renovacao', label: 'Lembrete do pagamento', when: '2 dias depois', offsetH: 48,
-    goal: 'Segunda chance, com calma', cond: (u) => u.status === 'past_due' },
-  { id: 'ren_ultimo', journey: 'renovacao', label: 'Último dia de acesso', when: 'quando falta menos de 1 dia de carência', offsetH: 0,
+  { id: 'ren_ultimo', journey: 'renovacao', label: 'Último dia de acesso', when: 'quando falta menos de 1 dia de carência', offsetH: 0, gapH: 24,
     goal: 'Evitar a pausa do acesso', cond: (u, c) => u.status === 'past_due' && !!u.graceUntil && u.graceUntil - c.now < DAY },
 
   // Plano vencido
   { id: 'venc_pausou', journey: 'vencido', label: 'Acesso pausado', when: '2 h depois de vencer', offsetH: 2,
     goal: 'Avisar sem drama: os dados estão guardados e voltar leva 1 minuto' },
-  { id: 'venc_3d', journey: 'vencido', label: 'O que está ficando de fora', when: '3 dias depois', offsetH: 72,
-    goal: 'Lembrar o valor do controle diário' },
-  { id: 'venc_7d', journey: 'vencido', label: 'Por que não renovou?', when: '7 dias depois', offsetH: 168,
-    goal: 'Ouvir a objeção e resolver na conversa' },
-  { id: 'venc_14d', journey: 'vencido', label: 'Anual sem preocupação', when: '14 dias depois', offsetH: 336,
-    goal: 'Oferecer o anual: mais barato por mês e sem renovação mensal' },
-  { id: 'venc_30d', journey: 'vencido', label: 'Porta aberta', when: '30 dias depois', offsetH: 720,
-    goal: 'Última mensagem, sem pressão' },
+  { id: 'venc_10d', journey: 'vencido', label: 'O que faltou? + anual', when: '10 dias depois', offsetH: 240,
+    goal: 'Ouvir a objeção e oferecer o anual, mais barato por mês' },
 
   // Cancelou
   { id: 'canc_motivo', journey: 'cancelou', label: 'Entender o motivo', when: 'logo após cancelar', offsetH: 0,
     goal: 'Descobrir o que pesou e reverter quando der' },
-  { id: 'canc_fim', journey: 'cancelou', label: 'Acesso terminando', when: '3 dias antes do fim do período pago', offsetH: 0,
-    goal: 'Lembrar que os dados ficam e que dá para continuar', cond: (u, c) => !!u.periodEnd && u.periodEnd - c.now < 3 * DAY },
 
   // Boas-vindas
   { id: 'bv_boas_vindas', journey: 'boas_vindas', label: 'Boas-vindas', when: 'logo após o pagamento', offsetH: 0,
     goal: 'Receber bem, mostrar o jeito de usar e passar segurança' },
-  { id: 'bv_instalar', journey: 'boas_vindas', label: 'Colocar na tela inicial', when: '2 h depois (só para quem ainda não instalou)', offsetH: 2,
-    goal: 'Ícone na tela = abre em 1 toque, já logado', cond: (u) => !u.installed, variants: INSTALL_VARIANTS, gapH: 1 },
-  { id: 'bv_primeiro', journey: 'boas_vindas', label: 'Primeiro registro', when: 'dia 1 (só para quem não registrou nada)', offsetH: 24,
-    goal: 'Fazer o primeiro registro acontecer', cond: (u) => regsOf(u) === 0 },
-  { id: 'bv_instalou', journey: 'boas_vindas', label: 'Conseguiu instalar?', when: 'dia 2 (só se ainda não instalou)', offsetH: 48,
-    goal: 'Ajudar quem travou na instalação', cond: (u) => !u.installed },
+  { id: 'bv_instalar', journey: 'boas_vindas', label: 'Colocar na tela inicial', when: '2 h depois (só para quem ainda não instalou)', offsetH: 2, gapH: 1,
+    goal: 'Ícone na tela = abre em 1 toque, já logado', cond: (u) => !u.installed, variants: INSTALL_VARIANTS },
 
-  // Carrinho abandonado (15 dias)
+  // Carrinho abandonado (15 dias, 4 mensagens)
   { id: 'car_1h', journey: 'carrinho', label: 'Travou em algo?', when: '1 h depois', offsetH: 1, gapH: 0,
-    goal: 'Pegar a intenção quente e destravar o pagamento' },
-  { id: 'car_d1', journey: 'carrinho', label: 'A dor e o jeito simples', when: 'dia 1', offsetH: 22,
-    goal: 'Lembrar o problema e mostrar como o Lyvo resolve em 5 segundos' },
-  { id: 'car_d3', journey: 'carrinho', label: 'Preço por dia + garantia', when: 'dia 3', offsetH: 72,
-    goal: 'Quebrar a objeção de preço' },
-  { id: 'car_d5', journey: 'carrinho', label: 'É seguro?', when: 'dia 5', offsetH: 120,
-    goal: 'Quebrar a objeção de segurança dos dados' },
-  { id: 'car_d7', journey: 'carrinho', label: 'Pergunta: o que mais pesa?', when: 'dia 7', offsetH: 168,
-    goal: 'Puxar conversa: quem responde vira cliente quente' },
-  { id: 'car_d10_teste', journey: 'carrinho', label: 'Link de teste de 48 h', when: 'dia 10', offsetH: 240,
-    goal: 'Última cartada: testar sem pagar', needsInvite: true },
-  { id: 'car_d12', journey: 'carrinho', label: 'Teste ainda esperando', when: 'dia 12 (só se não ativou o teste)', offsetH: 288,
-    goal: 'Lembrar do acesso pessoal antes de expirar', cond: (u, c) => !!u.invite && !u.invite.redeemedAt && (u.invite.expiresAt || 0) > c.now },
-  { id: 'car_d15', journey: 'carrinho', label: 'Despedida', when: 'dia 15', offsetH: 360,
+    goal: 'Pegar a intenção quente e puxar conversa' },
+  { id: 'car_d3', journey: 'carrinho', label: 'Por que vale a pena', when: 'dia 3', offsetH: 72,
+    goal: 'Dor, jeito simples, preço por dia, garantia e segurança numa mensagem só' },
+  { id: 'car_d7_teste', journey: 'carrinho', label: 'Link de teste de 48 h', when: 'dia 7', offsetH: 168,
+    goal: 'Penúltima cartada: testar sem pagar', needsInvite: true },
+  { id: 'car_d13', journey: 'carrinho', label: 'Despedida', when: 'dia 13', offsetH: 312,
     goal: 'Encerrar com elegância e descobrir o motivo' },
 
   // Teste de 48 h
-  { id: 'tst_inicio', journey: 'teste', label: 'Começo do teste', when: '3 h depois de ativar', offsetH: 3,
+  { id: 'tst_inicio', journey: 'teste', label: 'Começo do teste', when: '3 h depois de ativar', offsetH: 3, urgent: true,
     goal: 'Primeiro registro e ícone na tela no mesmo dia', cond: (u) => u.status === 'trial' },
-  { id: 'tst_fim', journey: 'teste', label: 'Teste termina hoje', when: 'quando faltam menos de 14 h', offsetH: 0,
+  { id: 'tst_fim', journey: 'teste', label: 'Teste termina hoje', when: 'quando faltam menos de 14 h', offsetH: 0, gapH: 6, urgent: true,
     goal: 'Converter no momento de maior intenção', cond: (u, c) => u.status === 'trial' && !!u.trialEndsAt && u.trialEndsAt - c.now < 14 * H },
-  { id: 'tst_acabou', journey: 'teste', label: 'Teste acabou', when: 'até 5 dias depois do fim', offsetH: 0,
-    goal: 'Mostrar que tudo ficou guardado', cond: (u, c) => u.status === 'trial_expired' && !!u.trialEndsAt && c.now - u.trialEndsAt < 5 * DAY },
-  { id: 'tst_ultima', journey: 'teste', label: 'Último lembrete', when: '3 a 10 dias depois do fim', offsetH: 0, gapH: 48,
-    goal: 'Preço por dia + garantia', cond: (u, c) => u.status === 'trial_expired' && !!u.trialEndsAt && c.now - u.trialEndsAt >= 3 * DAY },
+  { id: 'tst_acabou', journey: 'teste', label: 'Teste acabou', when: 'até 4 dias depois do fim', offsetH: 0,
+    goal: 'Última abordagem: tudo ficou guardado', cond: (u, c) => u.status === 'trial_expired' && !!u.trialEndsAt && c.now - u.trialEndsAt < 4 * DAY },
 
   // Sumidos (o início é o último uso; volta a contar quando a pessoa usa de novo)
-  { id: 'sum_1', journey: 'sumido', label: 'Tudo bem por aí?', when: 'X dias sem abrir (padrão 5)', offsetH: 0,
-    goal: 'Voltar sem esforço: um áudio resolve' },
-  { id: 'sum_2', journey: 'sumido', label: 'Recomeçar com um só', when: '+5 dias', offsetH: 5 * 24,
-    goal: 'Tirar a pressão de ser perfeito' },
-  { id: 'sum_3', journey: 'sumido', label: 'Tudo guardado', when: '+15 dias', offsetH: 15 * 24,
-    goal: 'Lembrar que o controle está a um toque' },
-  { id: 'sum_4', journey: 'sumido', label: 'O que faltou?', when: '+30 dias', offsetH: 30 * 24,
+  { id: 'sum_1', journey: 'sumido', label: 'Volta com um só', when: 'X dias sem abrir (padrão 7)', offsetH: 0,
+    goal: 'Voltar sem esforço: um registro de 5 segundos' },
+  { id: 'sum_2', journey: 'sumido', label: 'O que faltou?', when: '+14 dias', offsetH: 14 * 24,
     goal: 'Entender e resolver antes do cancelamento' },
 
   // Hábito 21 dias (contado do primeiro pagamento)
-  { id: 'hab_d2', journey: 'habito', label: 'Registre na hora', when: 'dia 2', offsetH: 2 * 24, goal: 'O segredo do Lyvo em uma frase' },
-  { id: 'hab_d4', journey: 'habito', label: 'Contas fixas', when: 'dia 4', offsetH: 4 * 24, goal: 'Ver quanto do mês já está comprometido' },
-  { id: 'hab_d6', journey: 'habito', label: 'Áudio, foto e fatura', when: 'dia 6', offsetH: 6 * 24, goal: 'Registrar sem digitar' },
-  { id: 'hab_d8', journey: 'habito', label: 'Previsão do mês', when: 'dia 8', offsetH: 8 * 24, goal: 'Enxergar quanto vai sobrar' },
-  { id: 'hab_d11', journey: 'habito', label: 'Cartão e parcelas', when: 'dia 11', offsetH: 11 * 24, goal: 'Fatura sem susto' },
-  { id: 'hab_d14', journey: 'habito', label: 'Agenda', when: 'dia 14', offsetH: 14 * 24, goal: 'Dinheiro e compromissos no mesmo lugar' },
-  { id: 'hab_d17', journey: 'habito', label: 'Pergunte ao Lyvo', when: 'dia 17', offsetH: 17 * 24, goal: 'Usar o Lyvo para tirar dúvidas do próprio dinheiro' },
-  { id: 'hab_d21', journey: 'habito', label: '3 semanas', when: 'dia 21', offsetH: 21 * 24, goal: 'Celebrar e ouvir (nota de 0 a 10)' },
-
-  // Acolhimento
-  { id: 'aco_50', journey: 'acolhimento', label: '50 registros', when: 'ao passar de 50 registros', offsetH: 0,
-    goal: 'Celebrar a constância', cond: (u) => regsOf(u) >= 50 },
-  { id: 'aco_1mes', journey: 'acolhimento', label: '1 mês de Lyvo', when: '30 dias depois do primeiro pagamento', offsetH: 0,
-    goal: 'Agradecer e ouvir', cond: (u, c) => !!c.firstPaidAt && c.now - c.firstPaidAt >= 30 * DAY && c.now - c.firstPaidAt < 60 * DAY },
+  { id: 'hab_d3', journey: 'habito', label: 'O jeito certo de usar', when: 'dia 3', offsetH: 3 * 24,
+    goal: 'Um registro por vez, na hora; extrato para lançar tudo de uma vez' },
+  { id: 'hab_d10', journey: 'habito', label: 'Previsão do mês', when: 'dia 10', offsetH: 10 * 24,
+    goal: 'Contas fixas e cartões para ver quanto vai sobrar' },
+  { id: 'hab_d21', journey: 'habito', label: '3 semanas', when: 'dia 21', offsetH: 21 * 24,
+    goal: 'Celebrar e ouvir (nota de 0 a 10)' },
 
   // Indicação
-  { id: 'ind_pedido', journey: 'indicacao', label: 'Pedido de indicação', when: 'pagante 20+ dias com 30+ registros', offsetH: 0,
-    goal: 'Indicação de quem já ama o Lyvo' },
+  { id: 'ind_pedido', journey: 'indicacao', label: 'Obrigado + indicação', when: 'pagante 30+ dias com 50+ registros', offsetH: 0,
+    goal: 'Indicação de quem já usa muito' },
 ];
 export const STEP_BY_ID = Object.fromEntries(STEPS.map((s) => [s.id, s])) as Record<string, Step>;
 
@@ -248,58 +213,24 @@ Oi, {primeiro_nome}! Aqui é o {atendente}, do Lyvo 👋
 
 Vi que você começou a ativar o Lyvo e não terminou. Travou em alguma coisa? Pix, cartão, alguma dúvida?
 
-Se quiser concluir agora, leva 1 minuto:
-{link_assinar}
+Me responde aqui que eu te ajudo. Se quiser concluir agora, leva 1 minuto:
+{link_assinar}`),
 
-Qualquer coisa, me responde aqui que eu te ajudo.`),
-
-  T('car_d1', 'A dor e o jeito simples', `
+  T('car_d3', 'Por que vale a pena', `
 {primeiro_nome}, sabe aquela sensação de chegar no fim do mês sem saber pra onde foi o dinheiro?
 
-O Lyvo resolve isso do jeito mais simples que existe: você manda uma mensagem, como se fosse pra um amigo.
-
+No Lyvo, cada gasto é uma mensagem de 5 segundos, como se fosse pra um amigo:
 👉 *mercado 87*
-👉 *uber 18*
 👉 *dentista quinta às 15h*
 
-Ele anota, separa por categoria, mostra quanto ainda sobra no mês e guarda seus compromissos. Sem planilha, sem preencher formulário.
+Ele organiza tudo e mostra quanto ainda sobra no mês.
 
-Tá tudo pronto pra você: {link_assinar}`),
-
-  T('car_d3', 'Preço por dia + garantia', `
-{primeiro_nome}, vou ser direto: no plano anual, o Lyvo sai *{preco_anual_mes} por mês*. É *menos de {preco_dia} por dia*.
-
-Menos que um cafezinho para saber, todo dia, quanto entrou, quanto saiu e quanto ainda sobra.
-
-E você tem *7 dias de garantia*: não gostou, devolvemos 100%. Sem perguntas.
+💰 No anual, sai *menos de {preco_dia} por dia*, com *7 dias de garantia*.
+🔒 Seus dados ficam na sua conta, protegidos pela sua senha. Nada é vendido nem usado em anúncio.
 
 {link_assinar}`),
 
-  T('car_d5', 'É seguro?', `
-{primeiro_nome}, uma dúvida que muita gente tem antes de começar: "é seguro colocar minhas finanças num app?"
-
-No Lyvo:
-🔒 Seus dados ficam na sua conta, protegidos pela sua senha
-🔒 A conexão é criptografada, do celular até o servidor
-🔒 A gente não vende seus dados nem usa suas informações em anúncios
-🔒 Você não conecta banco nem passa senha de banco: registra só o que quiser
-
-Você no controle, do começo ao fim.
-
-Se era isso que te segurava, pode começar sem medo: {link_assinar}`),
-
-  T('car_d7', 'Pergunta: o que mais pesa?', `
-{primeiro_nome}, posso te fazer uma pergunta rápida?
-
-Hoje, o que mais pesa pra você?
-1️⃣ Não saber pra onde o dinheiro vai
-2️⃣ Esquecer conta e pagar juros
-3️⃣ Fatura do cartão que sempre assusta
-4️⃣ Compromissos que escapam
-
-Me responde só com o número. Eu te mostro como o Lyvo resolve exatamente isso.`),
-
-  T('car_d10_teste', 'Link de teste de 48 h', `
+  T('car_d7_teste', 'Link de teste de 48 h', `
 {primeiro_nome}, quero te fazer uma proposta diferente.
 
 Separei um acesso de *2 dias grátis*, só pra você. Testa o Lyvo na sua rotina e decide depois, sem pagar nada agora.
@@ -307,41 +238,28 @@ Separei um acesso de *2 dias grátis*, só pra você. Testa o Lyvo na sua rotina
 É só tocar e entrar com seu e-mail e senha:
 {link_teste}
 
-O link é pessoal e vale até *{validade_teste}*. Começa com algo de hoje, tipo *almoço 32*. Leva 5 segundos.`),
+O link é pessoal e vale até *{validade_teste}*.`),
 
-  T('car_d12', 'Teste ainda esperando', `
-Oi, {primeiro_nome}! Seu acesso de 2 dias ao Lyvo continua esperando por você 🙂
-
-{link_teste}
-
-Ele vale até *{validade_teste}*. Depois disso o link expira.`),
-
-  T('car_d15', 'Despedida', `
+  T('car_d13', 'Despedida', `
 {primeiro_nome}, essa é minha última mensagem sobre isso, prometo 🙂
 
-Não quero lotar seu WhatsApp. Só deixo a porta aberta: quando quiser ter seu dinheiro e sua agenda na palma da mão, com mensagens de 5 segundos, o Lyvo vai estar aqui.
+Quando quiser ter seu dinheiro e sua agenda na palma da mão, o Lyvo vai estar aqui: {link_assinar}
 
-{link_assinar}
-
-Se puder, me conta numa palavra o que te fez não seguir? Isso me ajuda demais a melhorar.`),
+Se puder, me conta numa palavra o que te fez não seguir? Isso me ajuda demais.`),
 
   // ── Teste de 48 h ────────────────────────────────────────────────────────
   T('tst_inicio', 'Começo do teste', `
 {primeiro_nome}, seu teste do Lyvo está ativo! 🎉
 
-Pra sentir a diferença ainda hoje, faz só isso: abre o Lyvo e manda o último gasto que você lembrar.
-👉 *gasolina 120*
-👉 *ifood 45*
+Pra sentir a diferença hoje: abre o Lyvo e manda o último gasto que você lembrar, tipo *gasolina 120*.
 
-{link_app}
-
-E coloca o Lyvo na tela inicial: vira um ícone e abre direto no chat.
+E coloca o Lyvo na tela inicial, que ele abre direto no chat:
 {link_instalar}`),
 
   T('tst_fim', 'Teste termina hoje', `
 {primeiro_nome}, seu teste do Lyvo termina {fim_trial}.
 
-Até aqui você fez {lancamentos} registros. Pra continuar sem perder nada do que organizou:
+Pra continuar sem perder nada do que você organizou:
 • *Anual*: {preco_anual} (sai {preco_anual_mes}/mês)
 • *Mensal*: {preco_mensal}/mês
 
@@ -350,44 +268,33 @@ Até aqui você fez {lancamentos} registros. Pra continuar sem perder nada do qu
 7 dias de garantia: não gostou, devolvemos 100%.`),
 
   T('tst_acabou', 'Teste acabou', `
-{primeiro_nome}, seu teste acabou, mas calma: tudo o que você registrou continua guardado do jeito que você deixou.
+{primeiro_nome}, seu teste acabou, mas tudo o que você registrou continua guardado.
 
-Assinando, você segue exatamente de onde parou:
-{link_assinar}
+Assinando, você segue de onde parou: {link_assinar}
 
 Ficou alguma dúvida que te segurou? Me fala aqui.`),
-
-  T('tst_ultima', 'Último lembrete', `
-Oi, {primeiro_nome}! Passando só pra lembrar: tudo o que você registrou no teste continua salvo.
-
-Se o que pesou foi o preço, o anual sai *menos de {preco_dia} por dia*, com 7 dias de garantia.
-
-{link_assinar}`),
 
   // ── Boas-vindas ──────────────────────────────────────────────────────────
   T('bv_boas_vindas', 'Boas-vindas', `
 {primeiro_nome}, pagamento confirmado ✅ Que bom ter você no Lyvo!
 
-Aqui é o {atendente}. A partir de agora, cuidar do seu dinheiro e da sua agenda é mandar uma mensagem:
+Aqui é o {atendente}. A partir de agora, cada gasto ou compromisso é uma mensagem:
 👉 *mercado 87*
-👉 *recebi 2500 de salário*
 👉 *reunião amanhã às 10h*
 
 Seus dados ficam na sua conta, protegidos pela sua senha e com conexão criptografada. A gente não vende nem usa suas informações em anúncios.
 
-Salva este número: é o seu canal direto comigo. Qualquer dúvida, é só chamar.`),
+Salva este número: qualquer dúvida, é só chamar.`),
 
   T('bv_instalar:ios', 'Tela inicial · iPhone', `
 ${INSTALL_INTRO}
 
-Leva 20 segundos:
-1. Abra o *Safari* e entre em *meulyvo.com*
-2. Toque em *Compartilhar* (o quadrado com a setinha ↑). Se não aparecer, toque antes nos *•••*
-3. Toque em *Adicionar à Tela de Início*
-4. Deixe *Abrir como app web* ligado e toque em *Adicionar*
-5. Abra pelo ícone novo e entre *uma vez* com seu e-mail e senha. Depois ele fica logado ✅
+1. Abra o *Safari* em *meulyvo.com*
+2. Toque em *Compartilhar* (□↑). Se não aparecer, toque antes nos *•••*
+3. *Adicionar à Tela de Início* → deixe *Abrir como app web* ligado → *Adicionar*
+4. Abra pelo ícone e entre *uma vez* com seu e-mail e senha ✅
 
-No iPhone, os lembretes da agenda só chegam com o Lyvo na tela inicial. Travou em algum passo? Me manda um print.`),
+Travou? Me manda um print.`),
 
   T('bv_instalar:android_chrome', 'Tela inicial · Android (Chrome)', `
 ${INSTALL_INTRO}
@@ -395,269 +302,120 @@ ${INSTALL_INTRO}
 É 1 toque: abre este link e toca em *Instalar o Lyvo*
 {link_instalar}
 
-Se o botão não aparecer:
-1. No Chrome, toque nos *três pontinhos ⋮* (em cima, à direita)
-2. Toque em *Adicionar à tela inicial* (ou *Instalar app*)
-3. Confirme em *Instalar* ✅
-
-Travou? Me manda um print que eu te ajudo.`),
+Se o botão não aparecer: *três pontinhos ⋮* → *Adicionar à tela inicial* → *Instalar* ✅`),
 
   T('bv_instalar:android_samsung', 'Tela inicial · Android (Samsung Internet)', `
 ${INSTALL_INTRO}
 
-Leva 20 segundos:
 1. Abra *meulyvo.com* no *Samsung Internet*
-2. Toque no menu *≡* (três linhas, embaixo à direita)
-3. Toque em *Adicionar página a* → *Tela inicial*
-4. Toque em *Adicionar* ✅
+2. Toque no menu *≡* (embaixo, à direita)
+3. *Adicionar página a* → *Tela inicial* → *Adicionar* ✅
 
-Travou? Me manda um print que eu te ajudo.`),
+Travou? Me manda um print.`),
 
   T('bv_instalar:android_other', 'Tela inicial · Android (outro navegador)', `
 ${INSTALL_INTRO}
 
-Pra instalar, use o *Chrome* (é ele que cria o ícone certinho):
-1. Abra o *Chrome* e entre em *meulyvo.com*
-2. Toque nos *três pontinhos ⋮* → *Adicionar à tela inicial*
-3. Confirme em *Instalar* ✅
+Use o *Chrome*: abra *meulyvo.com*, toque nos *três pontinhos ⋮* → *Adicionar à tela inicial* → *Instalar* ✅
 
-Travou? Me manda um print que eu te ajudo.`),
+Travou? Me manda um print.`),
 
   T('bv_instalar:desktop', 'Tela inicial · usou pelo computador', `
 {primeiro_nome}, vi que você entrou no Lyvo pelo computador. No celular ele fica ainda melhor: você registra o gasto na hora, onde estiver.
 
-No celular, abre este link, entra com seu e-mail e senha e segue o passo a passo que aparece (é o certo pro seu aparelho):
-{link_instalar}
-
-Leva 20 segundos e o Lyvo vira um ícone na sua tela.`),
+No celular, abre este link e segue o passo a passo do seu aparelho (leva 20 segundos):
+{link_instalar}`),
 
   T('bv_instalar:unknown', 'Tela inicial · aparelho desconhecido', `
 ${INSTALL_INTRO}
 
-📱 *iPhone*: no Safari, toque em *Compartilhar* (↑) → *Adicionar à Tela de Início* → *Adicionar*. Depois abra pelo ícone e entre uma vez.
-📱 *Android*: no Chrome, toque nos *três pontinhos ⋮* → *Adicionar à tela inicial* → *Instalar*.
-
-Ou abre este link, que ele te mostra o passo a passo do seu celular:
-{link_instalar}`),
-
-  T('bv_primeiro', 'Primeiro registro', `
-{primeiro_nome}, passando pra te ajudar no primeiro passo, que é o mais importante.
-
-Abre o Lyvo e manda o último gasto que você lembrar, do jeito que você fala:
-👉 *almoço 32*
-👉 *pix 50 pro João*
-
-Pronto. Em 5 segundos ele registra, categoriza e atualiza o seu mês.
-
-{link_app}`),
-
-  T('bv_instalou', 'Conseguiu instalar?', `
-{primeiro_nome}, conseguiu colocar o Lyvo na tela inicial? 📲
-
-Pelo ícone ele abre em 1 toque, direto no chat. É isso que faz o registro virar hábito.
-
-Se travou em algum passo, me manda um print. Ou abre este link, que ele mostra o caminho certo do seu celular:
+Abre este link no celular que ele mostra o passo a passo do seu aparelho (leva 20 segundos):
 {link_instalar}`),
 
   // ── Hábito 21 dias ───────────────────────────────────────────────────────
-  T('hab_d2', 'Registre na hora', `
-{primeiro_nome}, o segredo do Lyvo em uma frase: *registra na hora*.
+  T('hab_d3', 'O jeito certo de usar', `
+{primeiro_nome}, o segredo do Lyvo: *um gasto por mensagem, na hora*.
 
-Pagou? Manda ainda na fila do caixa. 5 segundos:
-👉 *padaria 14*
+Pagou? Manda ainda na fila do caixa: *padaria 14*. 5 segundos e pronto.
 
-No fim do mês você não precisa lembrar de nada. Tá tudo lá.`),
+Quer lançar muita coisa de uma vez? Em *Finanças* → *Meus Cartões* → *Importar fatura*, manda o PDF ou o print da fatura do cartão ou do extrato do banco. O Lyvo lê e lança tudo pra você revisar.`),
 
-  T('hab_d4', 'Contas fixas', `
-{primeiro_nome}, dica de hoje: cadastra suas *contas fixas* (aluguel, luz, internet, escola).
+  T('hab_d10', 'Previsão do mês', `
+{primeiro_nome}, 10 dias de Lyvo! 👏
 
-No Lyvo, vai em *Finanças* → *Contas Fixas* → valor e dia do vencimento. Leva 1 minuto por conta.
-
-A partir daí você vê o que vence no mês e quanto do seu dinheiro já está comprometido antes de gastar.
-
-{link_app}`),
-
-  T('hab_d6', 'Áudio, foto e fatura', `
-{primeiro_nome}, sem tempo pra digitar? Manda áudio 🎙️
-
-No fim do dia: *"hoje gastei 40 no mercado, 15 de café e 30 de uber"*. O Lyvo separa tudo sozinho.
-
-Também dá pra mandar *foto do cupom* ou o *PDF da fatura* do cartão. Ele lê e lança pra você.`),
-
-  T('hab_d8', 'Previsão do mês', `
-{primeiro_nome}, 1 semana de Lyvo! 👏 Até aqui você fez {lancamentos} registros.
-
-Agora vem a parte boa: abre *Finanças* e olha a *Previsibilidade*. Ela mostra quanto deve sobrar (ou faltar) no fim do mês, já contando o que ainda vai entrar e sair.
-
-É o que evita aquele susto do fim do mês.
-{link_app}`),
-
-  T('hab_d11', 'Cartão e parcelas', `
-{primeiro_nome}, a fatura do cartão costuma ser o maior susto do mês, né?
-
-Cadastra seus cartões em *Finanças* → *Meus Cartões* e, na hora da compra, fala qual foi:
-👉 *tênis 300 no nubank em 3x*
-
-O Lyvo calcula a fatura, mostra o limite disponível e já joga as parcelas nos próximos meses. Sem surpresa no vencimento.`),
-
-  T('hab_d14', 'Agenda', `
-{primeiro_nome}, sabia que o Lyvo também cuida da sua agenda? 📅
-
-Manda:
-👉 *dentista quinta às 15h*
-👉 *aniversário da mãe dia 20*
-
-Ele guarda e te lembra na hora certa. Dinheiro e compromissos no mesmo lugar.`),
-
-  T('hab_d17', 'Pergunte ao Lyvo', `
-{primeiro_nome}, o Lyvo também responde. Pergunta pra ele no chat:
-👉 *quanto gastei com restaurante esse mês?*
-👉 *quanto vem na fatura do cartão?*
-👉 *o que tenho amanhã?*
-
-Resposta na hora, sem abrir planilha nem procurar extrato.
+Dica que muda o jogo: cadastra suas *Contas Fixas* e seus *Cartões* em *Finanças*. Aí a *Previsibilidade* mostra quanto deve sobrar (ou faltar) no fim do mês, antes do susto.
 
 {link_app}`),
 
   T('hab_d21', '3 semanas', `
-{primeiro_nome}, 3 semanas de Lyvo! 🎉 {lancamentos} registros até aqui. Isso já é hábito.
+{primeiro_nome}, 3 semanas de Lyvo! 🎉 {lancamentos} registros até aqui.
 
-Me conta com sinceridade: de 0 a 10, quanto o Lyvo está te ajudando? E o que faria ele virar 10?
-
-Eu leio tudo pessoalmente.`),
+Me conta com sinceridade: de 0 a 10, quanto o Lyvo está te ajudando? E o que faria ele virar 10?`),
 
   // ── Sumidos ──────────────────────────────────────────────────────────────
-  T('sum_1', 'Tudo bem por aí?', `
+  T('sum_1', 'Volta com um só', `
 {primeiro_nome}, tudo bem por aí? Faz {dias_sem_uso} dias que você não aparece no Lyvo.
 
-Correria acontece. Pra voltar sem esforço, você não precisa lembrar de tudo: manda um áudio com o que lembrar da semana e o Lyvo organiza.
+Não precisa recuperar tudo: volta com um gasto só, de 5 segundos 👉 *almoço 30*
+
+Se ficou muita coisa pra trás, manda o extrato do banco em *Finanças* → *Meus Cartões* → *Importar fatura* que ele lança de uma vez.
 
 {link_app}`),
 
-  T('sum_2', 'Recomeçar com um só', `
-{primeiro_nome}, lembrei de você 🙂
-
-Controle financeiro não precisa ser perfeito. Precisa ser simples. E no Lyvo é: uma mensagem de 5 segundos por gasto.
-
-Que tal recomeçar hoje com um só?
-👉 *almoço 30*
-
-{link_app}`),
-
-  T('sum_3', 'Tudo guardado', `
-{primeiro_nome}, seu Lyvo continua aqui, com tudo o que você registrou guardado e protegido na sua conta.
-
-Às vezes é nesses dias sem olhar que o dinheiro escapa sem a gente perceber. 2 minutos hoje e você volta a enxergar o mês inteiro.
-
-Quer ajuda pra reorganizar? Me responde aqui.`),
-
-  T('sum_4', 'O que faltou?', `
+  T('sum_2', 'O que faltou?', `
 {primeiro_nome}, posso te perguntar uma coisa? O que fez você parar de usar o Lyvo?
 
 Faltou tempo, alguma função ou ficou complicado em algum ponto? Se for algo que eu consiga resolver, eu resolvo. Seu histórico continua salvo.`),
 
   // ── Renovação e pagamento ────────────────────────────────────────────────
-  T('ren_aviso', 'Aviso de renovação', `
-Oi, {primeiro_nome}! Só pra te avisar com antecedência: seu *{plano}* do Lyvo renova em *{vencimento}*, no valor de {preco_plano}.
+  T('ren_aviso', 'Aviso de renovação (anual)', `
+Oi, {primeiro_nome}! Só pra avisar com antecedência: seu *{plano}* do Lyvo renova em *{vencimento}*, no valor de {preco_plano}.
 
-No cartão, a renovação é automática e você não precisa fazer nada. Qualquer dúvida sobre seu plano, me chama aqui.`),
+No cartão é automático, não precisa fazer nada. Qualquer dúvida, me chama aqui.`),
 
   T('ren_falhou', 'Pagamento não passou', `
 {primeiro_nome}, a renovação do seu *{plano}* do Lyvo não foi confirmada. Normalmente é limite ou cartão vencido, acontece com todo mundo.
 
-Seu acesso continua liberado até *{fim_carencia}*. Pra ver sua assinatura, entra em {link_gerenciar} com o e-mail da compra (área *Minhas compras*).
-
-Se preferir, me chama aqui que eu resolvo com você.`),
-
-  T('ren_falhou_2', 'Lembrete do pagamento', `
-{primeiro_nome}, passando de novo porque não quero que você perca o acesso: o pagamento do Lyvo ainda está pendente e o acesso vai até *{fim_carencia}*.
-
-Seus dados continuam guardados de qualquer jeito. Precisa de ajuda pra resolver? Me fala aqui.`),
+Seu acesso continua liberado até *{fim_carencia}*. Me chama aqui que eu te ajudo a resolver.`),
 
   T('ren_ultimo', 'Último dia de acesso', `
-{primeiro_nome}, aviso importante: seu acesso ao Lyvo pausa em *{fim_carencia}* se o pagamento não for confirmado.
+{primeiro_nome}, seu acesso ao Lyvo pausa em *{fim_carencia}* se o pagamento não for confirmado. Seus dados continuam guardados de qualquer jeito.
 
-Pra resolver: {link_gerenciar} (área *Minhas compras*), ou me chama aqui que eu te ajudo agora.`),
+Me chama aqui que eu te ajudo agora.`),
 
   // ── Plano vencido ────────────────────────────────────────────────────────
   T('venc_pausou', 'Acesso pausado', `
 {primeiro_nome}, seu plano do Lyvo venceu e o acesso ficou pausado.
 
-Pode ficar em paz: tudo o que você organizou continua guardado e protegido na sua conta.
-
-Pra voltar de onde parou, leva 1 minuto:
+Tudo o que você organizou continua guardado e protegido na sua conta. Pra voltar de onde parou, leva 1 minuto:
 {link_assinar}`),
 
-  T('venc_3d', 'O que está ficando de fora', `
-{primeiro_nome}, nesses dias sem o Lyvo, quanto saiu da conta sem você ver? 🤔
+  T('venc_10d', 'O que faltou? + anual', `
+{primeiro_nome}, posso te perguntar o que fez você não renovar o Lyvo? Sua resposta me ajuda muito.
 
-Com ele era só mandar *mercado 87* e pronto: tudo no lugar e a previsão do mês na mão.
+Se foi o preço ou a renovação todo mês: o *anual* sai *{preco_anual_mes}/mês* (menos de {preco_dia} por dia), com 7 dias de garantia.
 
-Volta hoje e continua de onde parou: {link_assinar}`),
-
-  T('venc_7d', 'Por que não renovou?', `
-{primeiro_nome}, posso te perguntar uma coisa? O que fez você não renovar o Lyvo?
-
-Foi preço, falta de tempo pra usar ou alguma coisa que faltou? Sua resposta me ajuda muito, e se for algo que eu consiga resolver, eu resolvo.`),
-
-  T('venc_14d', 'Anual sem preocupação', `
-{primeiro_nome}, uma ideia pra ter o controle sem pensar em renovação todo mês: o *plano anual*.
-
-Sai *{preco_anual_mes}/mês*, menos de {preco_dia} por dia, e você esquece a renovação por um ano. Tudo o que você registrou continua lá.
-
-{link_assinar}
-
-7 dias de garantia: não gostou, devolvemos 100%.`),
-
-  T('venc_30d', 'Porta aberta', `
-{primeiro_nome}, última mensagem sobre isso, prometo.
-
-Seu histórico no Lyvo continua guardado. Quando quiser voltar a ter dinheiro e agenda na palma da mão, é só entrar: {link_assinar}
-
-Foi muito bom ter você aqui. 💚`),
+{link_assinar}`),
 
   // ── Cancelou ─────────────────────────────────────────────────────────────
   T('canc_motivo', 'Entender o motivo', `
 {primeiro_nome}, vi que você cancelou a renovação do Lyvo. Respeito totalmente, e seu acesso continua até *{vencimento}*.
 
-Posso te perguntar o que pesou? Preço, falta de tempo ou alguma função que faltou?
+Posso te perguntar o que pesou? Se for algo que eu consiga resolver, eu resolvo.`),
 
-Se for algo que eu consiga resolver, eu resolvo. E sua resposta me ajuda muito a melhorar.`),
-
-  T('canc_fim', 'Acesso terminando', `
-{primeiro_nome}, seu acesso ao Lyvo vai até *{vencimento}*. Depois disso, seus registros continuam guardados na sua conta.
-
-Se mudar de ideia e quiser continuar sem interrupção, me chama aqui que eu te ajudo.`),
-
-  // ── Acolhimento ──────────────────────────────────────────────────────────
-  T('aco_50', '50 registros', `
-{primeiro_nome}, você passou de *{lancamentos} registros* no Lyvo! 🎉
-
-Isso é controle de verdade: você sabe pra onde vai cada real.
-
-Obrigado por confiar no Lyvo. Tem ideia de melhoria? Me manda aqui, eu leio tudo.`),
-
-  T('aco_1mes', '1 mês de Lyvo', `
-{primeiro_nome}, 1 mês de Lyvo! 💚
-
-Queria te agradecer e te ouvir: o que você mais gosta nele? E o que está faltando?
-
-Sua resposta vem direto pra mim e ajuda a decidir as próximas melhorias.`),
-
-  T('ind_pedido', 'Pedido de indicação', `
-{primeiro_nome}, você é uma das pessoas que mais usam o Lyvo: *{lancamentos} registros*! Obrigado de verdade.
+  // ── Indicação ────────────────────────────────────────────────────────────
+  T('ind_pedido', 'Obrigado + indicação', `
+{primeiro_nome}, você já fez *{lancamentos} registros* no Lyvo! Obrigado de verdade por confiar na gente 💚
 
 Conhece alguém que vive dizendo que o dinheiro some no fim do mês? Manda o seu link:
-{link_indicacao}
-
-Isso ajuda muito um app pequeno como o nosso a crescer.`),
+{link_indicacao}`),
 ];
 
 export const DEFAULT_MESSAGING: MessagingConfig = {
   senderNumber: '',
   senderName: 'Thiago',
   dedupDays: 5,
-  inactiveDays: 5,
+  inactiveDays: 7,
   requireOptIn: false,
   templates: DEFAULT_TEMPLATES,
 };
@@ -669,7 +427,7 @@ export function mergeMessaging(saved: Partial<MessagingConfig> | null | undefine
   const list = (Array.isArray(saved?.templates) ? saved!.templates! : []).filter((t) => known.has(t.stage));
   const missing = DEFAULT_TEMPLATES.filter((d) => !list.some((t) => t.stage === d.stage));
   const order = new Map(DEFAULT_TEMPLATES.map((t, i) => [t.stage, i]));
-  return { ...base, inactiveDays: base.inactiveDays || 5, templates: [...list, ...missing].sort((a, b) => order.get(a.stage)! - order.get(b.stage)!) };
+  return { ...base, inactiveDays: base.inactiveDays || 7, templates: [...list, ...missing].sort((a, b) => order.get(a.stage)! - order.get(b.stage)!) };
 }
 
 // ─── variáveis ──────────────────────────────────────────────────────────────
@@ -810,7 +568,7 @@ function matchJourney(j: JourneyId, u: UserRow, c: Ctx): Match | null {
     case 'vencido': {
       if (u.status !== 'expired' || !u.everPaid) return null;
       const end = u.graceUntil || u.periodEnd;
-      if (!end || now - end > 45 * DAY) return null;
+      if (!end || now - end > 30 * DAY) return null;
       return { anchor: end, cycleStart: end - DAY, reason: `Venceu há ${fmtAgo(end, now)} · ${u.planId === 'annual' ? 'era anual' : u.planId === 'monthly' ? 'era mensal' : 'plano'}` };
     }
     case 'cancelou': {
@@ -818,7 +576,7 @@ function matchJourney(j: JourneyId, u: UserRow, c: Ctx): Match | null {
       return { anchor: now - 1, cycleStart: u.periodEnd - 400 * DAY, reason: `Cancelou · acesso até ${dateBR(u.periodEnd)}` };
     }
     case 'boas_vindas': {
-      if (!isPaying(u) || !c.firstPaidAt || now - c.firstPaidAt > 4 * DAY) return null;
+      if (!isPaying(u) || !c.firstPaidAt || now - c.firstPaidAt > 3 * DAY) return null;
       return { anchor: c.firstPaidAt, cycleStart: c.firstPaidAt - H, reason: `Assinou há ${fmtAgo(c.firstPaidAt, now)} · ${regs} registros · ${u.installed ? 'app instalado' : 'ainda pelo navegador'}` };
     }
     case 'carrinho': {
@@ -843,21 +601,17 @@ function matchJourney(j: JourneyId, u: UserRow, c: Ctx): Match | null {
     case 'sumido': {
       if (!(isPaying(u) || u.status === 'courtesy') || !u.lastActiveAt) return null;
       const idle = now - u.lastActiveAt;
-      const startDays = c.messaging.inactiveDays || 5;
+      const startDays = c.messaging.inactiveDays || 7;
       if (idle < startDays * DAY) return null;
       return { anchor: u.lastActiveAt + startDays * DAY, cycleStart: u.lastActiveAt, reason: `Sem abrir o app há ${Math.floor(idle / DAY)} dias · ${regs} registros` };
     }
     case 'habito': {
-      if (!isPaying(u) || !c.firstPaidAt || now - c.firstPaidAt > 23 * DAY) return null;
+      if (!isPaying(u) || !c.firstPaidAt || now - c.firstPaidAt > 22 * DAY) return null;
       return { anchor: c.firstPaidAt, cycleStart: c.firstPaidAt - H, reason: `Dia ${Math.floor((now - c.firstPaidAt) / DAY)} de assinatura · ${regs} registros` };
     }
-    case 'acolhimento': {
-      if (!(isPaying(u) || u.status === 'courtesy')) return null;
-      return { anchor: 0, cycleStart: 0, reason: `${regs} registros${c.firstPaidAt ? ` · assinante há ${Math.floor((now - c.firstPaidAt) / DAY)} dias` : ''}` };
-    }
     case 'indicacao': {
-      if (u.status !== 'active' || regs < 30 || !u.createdAt || now - u.createdAt < 20 * DAY) return null;
-      return { anchor: 0, cycleStart: now - 90 * DAY, reason: `${regs} registros · cliente engajado` };
+      if (u.status !== 'active' || regs < 50 || !c.firstPaidAt || now - c.firstPaidAt < 30 * DAY) return null;
+      return { anchor: 0, cycleStart: now - 120 * DAY, reason: `${regs} registros · cliente engajado` };
     }
   }
   return null;
@@ -890,6 +644,13 @@ export interface Plan {
 /** Próxima mensagem desta pessoa: a primeira régua (por prioridade) que ainda tem etapa pendente. */
 export function planFor(u: UserRow, c: Ctx, log: MessageLogEntry[]): Plan | null {
   const mine = log.filter((l) => l.uid === u.uid);
+  const isMarketing = (stage: string) => {
+    const base = String(stage).split(':')[0];
+    const jid = STEP_BY_ID[base]?.journey || LEGACY[base]?.journey;
+    return jid ? !JOURNEY_BY_ID[jid]?.transactional : true;
+  };
+  const mk = mine.filter((l) => isMarketing(String(l.stage))).map((l) => l.at || 0);
+  const lastMarketing = mk.length ? Math.max(...mk) : null;
   for (const j of JOURNEYS) {
     const m = matchJourney(j.id, u, c);
     if (!m) continue;
@@ -905,15 +666,16 @@ export function planFor(u: UserRow, c: Ctx, log: MessageLogEntry[]): Plan | null
     if (!pending.length) continue;
     // quem atrasou não recebe tudo de uma vez: vai a etapa vencida mais recente; as anteriores ficam puladas
     const dueNow = pending.filter((s) => m.anchor + s.offsetH * H <= c.now);
-    // acolhimento: marcos independentes, vai um de cada vez na ordem (nenhum é pulado)
-    const step = !dueNow.length ? pending[0] : j.id === 'acolhimento' ? dueNow[0] : dueNow[dueNow.length - 1];
+    const step = !dueNow.length ? pending[0] : dueNow[dueNow.length - 1];
     const gap = (step.gapH ?? 18) * H;
-    const dueAt = Math.max(m.anchor + step.offsetH * H, lastSent ? lastSent + gap : 0);
+    // trava anti-excesso: no máximo 1 mensagem de marketing a cada 3 dias por pessoa, somando todas as réguas
+    const marketingGate = !j.transactional && !step.urgent && lastMarketing ? lastMarketing + MARKETING_GAP_H * H : 0;
+    const dueAt = Math.max(m.anchor + step.offsetH * H, lastSent ? lastSent + gap : 0, marketingGate);
     const visible = steps.filter((s) => !s.cond || s.cond(u, c) || sentAt(s) != null);
     return {
       journey: j, step, key: templateKey(step, u), reason: m.reason, dueAt, due: dueAt <= c.now,
       index: Math.max(1, visible.indexOf(step) + 1), total: visible.length, lastSentAt: lastSent,
-      skipped: dueNow.length && j.id !== 'acolhimento' ? dueNow.length - 1 : 0,
+      skipped: dueNow.length ? dueNow.length - 1 : 0,
     };
   }
   return null;

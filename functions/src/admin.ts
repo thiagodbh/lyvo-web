@@ -880,7 +880,7 @@ export const adminApi = onCall({ timeoutSeconds: 120, memory: "512MiB", secrets:
         senderNumber: String(c.senderNumber || "").replace(/\D/g, "").slice(0, 15),
         senderName: String(c.senderName || "").slice(0, 60),
         dedupDays: Math.max(1, Math.min(60, Number(c.dedupDays) || 5)),
-        inactiveDays: Math.max(2, Math.min(60, Number(c.inactiveDays) || 5)),
+        inactiveDays: Math.max(2, Math.min(60, Number(c.inactiveDays) || 7)),
         requireOptIn: !!c.requireOptIn,
         templates: c.templates.slice(0, 150).map((t: any) => ({
           id: String(t.id).slice(0, 60), stage: String(t.stage).slice(0, 60), name: String(t.name || "").slice(0, 80),
