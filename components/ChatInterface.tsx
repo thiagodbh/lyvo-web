@@ -5,6 +5,7 @@ import { processUserCommand, pickCategory, INCOME_CATEGORIES } from '../services
 import { store } from '../services/firestoreStore';
 import { answerQuery } from '../services/assistantQuery';
 import { findGoal, progress as goalProgress } from '../services/goals';
+import { InstallBanner } from './InstallGuide';
 import WhatsAppConnect from './WhatsAppConnect';
 import Sheet, { SheetActions, Field, sheetField, sheetChip } from './ui/Sheet';
 import { auth, db } from '../services/firebase';
@@ -383,6 +384,7 @@ const ChatInterface: React.FC = () => {
       </div>
 
       <WhatsAppConnect banner />
+      <InstallBanner />
 
       {/* Chat History */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">

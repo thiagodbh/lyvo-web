@@ -3,6 +3,7 @@ import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { X, Check, KeyRound, Trash2 } from 'lucide-react';
 import ResetData from './ResetData';
+import { openInstallGuide } from './InstallGuide';
 import WhatsAppConnect from './WhatsAppConnect';
 import { auth, db } from '../services/firebase';
 import { useHideValues } from '../services/privacy';
@@ -92,6 +93,13 @@ export default function ProfileSettings({ onClose, onSaved }: { onClose: () => v
         {loading ? <p className="p-6 text-sm text-gray-500">Carregando…</p> : (
           <div className="space-y-5 overflow-y-auto px-6 py-5">
             <WhatsAppConnect section />
+
+            <section className="space-y-2">
+              <h4 className="text-sm font-bold text-gray-800">Lyvo na tela inicial</h4>
+              <button type="button" onClick={() => { onClose(); openInstallGuide(); }} className="w-full rounded-xl bg-teal-50 px-4 py-3 text-left text-sm font-semibold text-teal-800 ring-1 ring-teal-200">
+                📲 Colocar o Lyvo na tela inicial <span className="block text-xs font-normal text-teal-700">Abre como app, direto no chat, em 1 toque</span>
+              </button>
+            </section>
 
             <section className="space-y-3">
               <h4 className="text-sm font-bold text-gray-800">Seus dados</h4>

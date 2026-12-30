@@ -8,6 +8,8 @@ import { db } from './services/firebase';
 import { store } from './services/firestoreStore';
 import React, { useState, useEffect } from 'react';
 import { authService, waitForSignUp } from './services/authService';
+import { detectDeviceAsync } from './services/device';
+import { InstallGuide, captureInstallParam } from './components/InstallGuide';
 import { Settings, LogOut, X, Copy, Check, Compass } from 'lucide-react';
 import AppTour, { tourSeenLocally } from './components/AppTour';
 import ChatInterface from './components/ChatInterface';
@@ -25,6 +27,7 @@ const AdminApp = React.lazy(() => import('./components/admin/AdminApp'));
 
 captureAcquisition();
 captureInviteToken();
+captureInstallParam(); // ?instalar=1: abre o guia de colocar na tela inicial
 captureCheckoutReturn(); // ?checkout=retorno: volta do pagamento → tela "Confirmando pagamento"
 
 // Registra atividade real (não só no login): ao abrir e ao voltar para a aba, no máx. 1x a cada 10 min
@@ -34,9 +37,15 @@ async function pingActivity(uid: string) {
   if (Date.now() - lastActivityPing < ACTIVITY_THROTTLE_MS) return;
   lastActivityPing = Date.now();
   try {
-    let via = "browser";
-    try { if (window.matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone) via = "pwa"; } catch { /* */ }
-    await updateDoc(doc(db, "users", uid), { lastOpenAt: serverTimestamp(), lastActiveAt: serverTimestamp(), lastOpenVia: via });
+    const d = await detectDeviceAsync();
+    const via = d.standalone ? "pwa" : "browser";
+    // aparelho: filtro no admin e mensagem de instalação certa (iPhone x Android x computador)
+    await updateDoc(doc(db, "users", uid), {
+      lastOpenAt: serverTimestamp(), lastActiveAt: serverTimestamp(), lastOpenVia: via,
+      device: { os: d.os, osVersion: d.osVersion, browser: d.browser, model: d.model, mobile: d.mobile, inApp: d.inApp },
+      ...(d.mobile ? { mobileDevice: { os: d.os, osVersion: d.osVersion, browser: d.browser, model: d.model, at: serverTimestamp() } } : {}),
+      ...(d.standalone ? { pwaSeenAt: serverTimestamp() } : {}),
+    });
   } catch (e) {
     console.error("Erro ao registrar atividade:", e);
   }
@@ -560,6 +569,7 @@ function App() {
       )}
       {subscribe.open && <SubscribeModal preselect={subscribe.preselect} onClose={() => setSubscribe({ open: false, preselect: null })} />}
       <CheckoutWaiting />
+      <InstallGuide />
       <nav className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-gray-100 flex items-center justify-around z-50 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
         <NavButton tab={AppTab.CHAT} icon={(a) => <ChatNavIcon active={a} />} label="Chat" />
         <NavButton tab={AppTab.FINANCE} icon={(a) => <FinancasNavIcon active={a} />} label="Finanças" />

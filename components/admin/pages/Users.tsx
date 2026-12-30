@@ -7,6 +7,7 @@ import {
   rel, Segmented, StatusBadge, STATUS, useAsync,
 } from '../ui';
 import UserDrawer from './UserDrawer';
+import { DEVICE_GROUP_LABEL, DeviceGroup, deviceGroup, userDeviceLabel } from '../deviceUtil';
 
 type Filter = 'all' | 'paying' | UserStatus | 'nodoc' | 'incomplete' | 'inactive' | 'idle3' | 'idle7' | 'idle14' | 'idle30';
 type SortKey = 'createdAt' | 'lastActiveAt' | 'lastTxAt' | 'periodEnd' | 'totalPaid' | 'tx';
@@ -20,12 +21,13 @@ export default function UsersPage() {
   const [filter, setFilter] = useState<Filter>((params.get('filter') as Filter) || 'all');
   const [plan, setPlan] = useState('all');
   const [provider, setProvider] = useState('all');
+  const [device, setDevice] = useState<'all' | DeviceGroup | 'installed' | 'not_installed'>((params.get('device') as any) || 'all');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdAt', dir: -1 });
   const [page, setPage] = useState(0);
   const openUid = params.get('uid');
 
   useEffect(() => { const f = params.get('filter'); if (f) setFilter(f as Filter); }, [params]);
-  useEffect(() => setPage(0), [q, filter, plan, provider]);
+  useEffect(() => setPage(0), [q, filter, plan, provider, device]);
 
   const users = data || [];
   const matchFilter = (u: UserRow, f: Filter) => {
@@ -65,10 +67,11 @@ export default function UsersPage() {
       .filter((u) => matchFilter(u, filter))
       .filter((u) => plan === 'all' || (plan === 'none' ? !u.planId : u.planId === plan))
       .filter((u) => provider === 'all' || u.provider === provider)
+      .filter((u) => device === 'all' || (device === 'installed' ? !!u.installed : device === 'not_installed' ? !u.installed : deviceGroup(u) === device))
       .filter((u) => !t || [u.email, u.name, u.phone, u.city, u.uid, u.acquisition?.utm_source, u.acquisition?.utm_campaign]
         .some((x) => x && String(x).toLowerCase().includes(t)))
       .sort((a, b) => (val(a) - val(b)) * sort.dir);
-  }, [users, q, filter, plan, provider, sort]);
+  }, [users, q, filter, plan, provider, device, sort]);
 
   const pageRows = rows.slice(page * PAGE, page * PAGE + PAGE);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
@@ -80,6 +83,7 @@ export default function UsersPage() {
     lancamentos: u.usage.transactions, eventos: u.usage.events, total_pago: u.totalPaid.toFixed(2).replace('.', ','),
     utm_source: u.acquisition?.utm_source || '', utm_campaign: u.acquisition?.utm_campaign || '', indicado_por: u.acquisition?.ref || '',
     perfil_completo: `${u.profileCompleteness}%`,
+    aparelho: userDeviceLabel(u), app_instalado: u.installed ? 'sim' : 'não',
   })));
 
   const SortTh = ({ k, children, right }: { k: SortKey; children: React.ReactNode; right?: boolean }) => (
@@ -116,6 +120,7 @@ export default function UsersPage() {
           { value: 'incomplete', label: 'Perfil incompleto', count: counts.incomplete },
           { value: 'nodoc', label: 'Sem doc', count: counts.nodoc },
         ]} />
+        <DeviceStrip users={users.filter((u) => matchFilter(u, filter))} value={device} onChange={setDevice} />
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -174,7 +179,7 @@ export default function UsersPage() {
                       </td>
                       <td className="px-3 py-2.5">
                         <div className={cx('text-slate-700', u.hasAccess && u.lastActiveAt && Date.now() - u.lastActiveAt >= 7 * 864e5 && 'font-medium text-amber-700')}>{rel(u.lastActiveAt)}</div>
-                        {u.lastOpenVia && <div className="text-[11px] text-slate-400">{u.lastOpenVia === 'pwa' ? 'app instalado' : 'navegador'}</div>}
+                        {(u.device || u.mobileDevice || u.lastOpenVia) && <div className="text-[11px] text-slate-400">{userDeviceLabel(u) !== 'Desconhecido' ? `${userDeviceLabel(u)} · ` : ''}{u.installed ? 'app instalado' : 'navegador'}</div>}
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">
                         <div>{rel(u.usage.lastTxAt)}</div>
@@ -208,6 +213,29 @@ export default function UsersPage() {
       {openUid && (
         <UserDrawer uid={openUid} onClose={() => go(`users${filter !== 'all' ? `?filter=${filter}` : ''}`)} onChanged={reload} />
       )}
+    </div>
+  );
+}
+
+/** Aparelhos do recorte atual: clicar filtra. Celular = último celular usado; "instalado" = já abriu pelo ícone. */
+function DeviceStrip({ users, value, onChange }: { users: UserRow[]; value: string; onChange: (v: any) => void }) {
+  const total = users.length || 1;
+  const by = (g: DeviceGroup) => users.filter((u) => deviceGroup(u) === g).length;
+  const installed = users.filter((u) => u.installed).length;
+  const mobiles = users.filter((u) => ['iphone', 'android'].includes(deviceGroup(u))).length;
+  const chip = (v: string, label: string, n: number, sub?: string) => (
+    <button key={v} onClick={() => onChange(value === v ? 'all' : v)}
+      className={cx('rounded-lg px-3 py-2 text-left ring-1 transition', value === v ? 'bg-teal-50 ring-teal-300' : 'bg-white ring-slate-200 hover:bg-slate-50')}>
+      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-sm font-semibold tabular-nums text-slate-900">{n} <span className="font-normal text-slate-500">· {Math.round((n / total) * 100)}%</span></div>
+      {sub && <div className="text-[11px] text-slate-400">{sub}</div>}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap gap-2" aria-label="Aparelhos">
+      {(['iphone', 'android', 'desktop', 'unknown'] as DeviceGroup[]).map((g) => chip(g, DEVICE_GROUP_LABEL[g], by(g)))}
+      {chip('installed', 'App na tela inicial', installed, mobiles ? `${Math.round((installed / mobiles) * 100)}% de quem usa celular` : undefined)}
+      {chip('not_installed', 'Ainda pelo navegador', users.length - installed)}
     </div>
   );
 }

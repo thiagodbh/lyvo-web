@@ -161,6 +161,21 @@ function build() {
       blocked: status === 'blocked', isAdmin: i === 0, hasDoc: !(legacy && chance(0.1)), hasAuth: true,
       notesCount: 0, pushEnabled: chance(0.3),
       whatsappOptIn: createdAt > NOW - 5 * DAY ? chance(0.7) : false, whatsappOptOut: chance(0.015), lastContactAt: null,
+      ...(() => {
+        const os = chance(0.42) ? 'ios' : chance(0.9) ? 'android' : 'windows';
+        const browser = os === 'ios' ? (chance(0.85) ? 'safari' : 'instagram') : os === 'android' ? pick(['chrome', 'chrome', 'chrome', 'samsung', 'instagram']) : 'chrome';
+        const model = os === 'android' ? pick(['SM-A156M', 'moto g54 5G', 'Redmi Note 13', 'SM-S921B']) : null;
+        const installed = chance(0.3);
+        const noBuy = !everPaid && !['trial', 'active', 'courtesy'].includes(status);
+        return {
+          device: { os, osVersion: os === 'ios' ? '26.1' : os === 'android' ? '14' : null, browser, model, mobile: os !== 'windows', inApp: browser === 'instagram' },
+          mobileDevice: os === 'windows' ? null : { os, osVersion: null, browser, model, at: lastActiveAt },
+          installed, pwaSeenAt: installed ? lastActiveAt : null, lastOpenVia: installed ? 'pwa' : 'browser',
+          checkoutAt: noBuy && chance(0.6) ? NOW - Math.floor(rnd() * 15 * DAY) : null,
+          checkoutPlan: chance(0.7) ? 'annual' : 'monthly',
+          invite: null,
+        } as any;
+      })(),
     });
   }
   users[0] = { ...users[0], name: 'Thiago (você)', email: 'admin@exemplo.com', isAdmin: true, status: 'courtesy', hasAccess: true, planId: 'annual', provider: 'manual', periodEnd: NOW + 300 * DAY };

@@ -90,7 +90,8 @@ export const adminRecovery = onCall({ timeoutSeconds: 60 }, async (req) => {
     const link = `${SITE}/?teste=${token}`;
     const nome = firstName(u.name) || "tudo bem";
     const message = `Oi, ${nome}! Vi que você chegou a escolher seu plano no Lyvo e não finalizou. Liberei 48 horas de acesso completo para você testar antes de decidir, sem cartão e sem compromisso: ${link}\n\nÉ só entrar com o seu e-mail e senha. Qualquer dúvida, me chama aqui.`;
-    return { link, message, phone: u.phone || "", reused: !!live };
+    const expiresAt = live ? (ms(live.data().expiresAt) || null) : now + INVITE_VALID_DAYS * 864e5;
+    return { link, message, phone: u.phone || "", reused: !!live, expiresAt };
   }
 
   if (d.action === "invites") {

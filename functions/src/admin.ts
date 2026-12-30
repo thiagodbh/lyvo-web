@@ -73,7 +73,10 @@ function displayStatus(u: any, now: number): string {
   return "trial_expired";
 }
 
-function buildRow(auth: admin.auth.UserRecord | undefined, uid: string, u: any, paidByUid: Map<string, number>, now: number) {
+type Extra = { checkout?: { at: number | null; plan: string | null } | null; invite?: { token: string; createdAt: number | null; redeemedAt: number | null; expiresAt: number | null; trialEndsAt: number | null } | null };
+const SITE_URL = "https://meulyvo.com";
+
+function buildRow(auth: admin.auth.UserRecord | undefined, uid: string, u: any, paidByUid: Map<string, number>, now: number, extra: Extra = {}) {
   const usage = u.usage || {};
   const profileFields = ["name", "phone", "city", "state", "birthDate", "income"];
   const filled = profileFields.filter((f) => u[f]).length;
@@ -124,16 +127,36 @@ function buildRow(auth: admin.auth.UserRecord | undefined, uid: string, u: any, 
     whatsappOptIn: u.whatsappOptIn === true,
     whatsappOptOut: u.whatsappOptOut === true,
     lastContactAt: ms(u.lastContactAt),
+    // aparelho (último usado e último celular), app instalado na tela inicial
+    device: u.device ? { os: u.device.os || "other", osVersion: u.device.osVersion || null, browser: u.device.browser || "other", model: u.device.model || null, mobile: !!u.device.mobile, inApp: !!u.device.inApp } : null,
+    mobileDevice: u.mobileDevice ? { os: u.mobileDevice.os || "other", osVersion: u.mobileDevice.osVersion || null, browser: u.mobileDevice.browser || "other", model: u.mobileDevice.model || null, at: ms(u.mobileDevice.at) } : null,
+    installed: !!u.pwaSeenAt || u.lastOpenVia === "pwa",
+    pwaSeenAt: ms(u.pwaSeenAt),
+    // abriu o pagamento (rastreio) e convite de teste de 48 h: base da régua de carrinho abandonado
+    checkoutAt: extra.checkout?.at ?? null,
+    checkoutPlan: extra.checkout?.plan ?? null,
+    invite: extra.invite ? { ...extra.invite, link: `${SITE_URL}/?teste=${extra.invite.token}` } : null,
   };
 }
 
 async function loadUsers() {
   const now = Date.now();
-  const [authUsers, docs, events] = await Promise.all([
+  const [authUsers, docs, events, profiles, invites] = await Promise.all([
     allAuthUsers(),
     db().collection("users").get(),
     db().collection("billingEvents").where("revenue", "!=", 0).get(),
+    db().collection("trackingProfiles").where("checkout.at", ">", TS.fromMillis(0)).get().catch(() => null),
+    db().collection("trialInvites").get().catch(() => null),
   ]);
+  const extraBy = new Map<string, Extra>();
+  const ex = (uid: string) => { if (!extraBy.has(uid)) extraBy.set(uid, {}); return extraBy.get(uid)!; };
+  profiles?.docs.forEach((d) => { const c = d.data().checkout || {}; ex(d.id).checkout = { at: ms(c.at), plan: c.plan || null }; });
+  invites?.docs.forEach((d) => {
+    const v = d.data(); if (!v.uid) return;
+    const cur = ex(v.uid).invite;
+    if (cur && (cur.createdAt || 0) > (ms(v.createdAt) || 0)) return; // fica o mais recente
+    ex(v.uid).invite = { token: d.id, createdAt: ms(v.createdAt), redeemedAt: ms(v.redeemedAt), expiresAt: ms(v.expiresAt), trialEndsAt: ms(v.trialEndsAt) };
+  });
   const paidByUid = new Map<string, number>();
   dedupePayments(events.docs.map((d) => d.data())).forEach((e) => {
     if (e.uid && !e.isTest) paidByUid.set(e.uid, (paidByUid.get(e.uid) || 0) + (e.revenue || 0));
@@ -141,7 +164,7 @@ async function loadUsers() {
   const docMap = new Map(docs.docs.map((d) => [d.id, { ...d.data(), __exists: true }]));
   const authMap = new Map(authUsers.map((a) => [a.uid, a]));
   const uids = new Set([...authMap.keys(), ...docMap.keys()]);
-  return [...uids].map((uid) => buildRow(authMap.get(uid), uid, docMap.get(uid) || {}, paidByUid, now));
+  return [...uids].map((uid) => buildRow(authMap.get(uid), uid, docMap.get(uid) || {}, paidByUid, now, extraBy.get(uid)));
 }
 
 /**
@@ -857,10 +880,11 @@ export const adminApi = onCall({ timeoutSeconds: 120, memory: "512MiB", secrets:
         senderNumber: String(c.senderNumber || "").replace(/\D/g, "").slice(0, 15),
         senderName: String(c.senderName || "").slice(0, 60),
         dedupDays: Math.max(1, Math.min(60, Number(c.dedupDays) || 5)),
+        inactiveDays: Math.max(2, Math.min(60, Number(c.inactiveDays) || 5)),
         requireOptIn: !!c.requireOptIn,
-        templates: c.templates.slice(0, 60).map((t: any) => ({
-          id: String(t.id).slice(0, 40), stage: String(t.stage).slice(0, 40), name: String(t.name || "").slice(0, 80),
-          body: String(t.body || "").slice(0, 2000), active: t.active !== false,
+        templates: c.templates.slice(0, 150).map((t: any) => ({
+          id: String(t.id).slice(0, 60), stage: String(t.stage).slice(0, 60), name: String(t.name || "").slice(0, 80),
+          body: String(t.body || "").slice(0, 3000), active: t.active !== false,
         })),
         updatedAt: FV.serverTimestamp(),
       };

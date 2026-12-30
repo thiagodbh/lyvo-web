@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Gift, CalendarPlus, CalendarClock, Ban, ShieldCheck, ShieldOff, KeyRound, LogOut, Trash2, UserCog, StickyNote, Unlock,
 } from 'lucide-react';
+import { userDeviceLabel } from '../deviceUtil';
 import { useApi } from '../ctx';
 import type { UserActionName, UserDetail } from '../types';
 import {
@@ -242,6 +243,7 @@ function ProfileTab({ d, onSaved }: { d: UserDetail; onSaved: () => void }) {
         <Card title="Conta">
           <Row k="Cadastro" v={dateBR(r.createdAt, true)} />
           <Row k="Último login" v={dateBR(r.lastSignInAt, true)} />
+          <Row k="Aparelho" v={`${userDeviceLabel(r)}${r.device?.osVersion && (r.mobileDevice || r.device)?.os === r.device?.os ? ` ${r.device.osVersion}` : ''} · ${r.installed ? 'app na tela inicial' : 'usa pelo navegador'}`} />
           <Row k="Último acesso ao app" v={r.lastActiveAt ? `${dateBR(r.lastActiveAt, true)} · ${rel(r.lastActiveAt)}${r.lastOpenVia ? (r.lastOpenVia === 'pwa' ? ' · app instalado' : ' · navegador') : ''}` : '—'} />
           <Row k="Último lançamento" v={r.usage.lastTxAt ? `${dateBR(r.usage.lastTxAt, true)} · ${rel(r.usage.lastTxAt)}` : 'nunca lançou'} />
           <Row k="Última configuração" v={r.usage.lastSetupAt ? `${dateBR(r.usage.lastSetupAt, true)} · ${rel(r.usage.lastSetupAt)}${r.usage.lastSetupKind ? ` · ${r.usage.lastSetupKind}` : ''}` : '—'} />

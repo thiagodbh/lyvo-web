@@ -70,6 +70,18 @@ export interface UserRow {
   whatsappOptIn?: boolean;
   whatsappOptOut?: boolean;
   lastContactAt?: number | null;
+  /** último aparelho usado */
+  device?: { os: string; osVersion: string | null; browser: string; model: string | null; mobile: boolean; inApp: boolean } | null;
+  /** último celular usado (mesmo que hoje abra pelo computador) */
+  mobileDevice?: { os: string; osVersion: string | null; browser: string; model: string | null; at: number | null } | null;
+  /** já abriu pelo ícone da tela inicial */
+  installed?: boolean;
+  pwaSeenAt?: number | null;
+  /** abriu o pagamento (rastreio do checkout) */
+  checkoutAt?: number | null;
+  checkoutPlan?: string | null;
+  /** convite de teste de 48 h mais recente */
+  invite?: { token: string; link: string; createdAt: number | null; redeemedAt: number | null; expiresAt: number | null; trialEndsAt: number | null } | null;
 }
 
 export interface BillingEvent {

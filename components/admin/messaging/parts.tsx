@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, MessageCircle, AlertTriangle } from 'lucide-react';
 import type { UserRow } from '../types';
 import { Button, cx, inputCls, Modal, useToast } from '../ui';
-import { PHASE_STYLE, STAGE_BY_ID, Stage, StageId, Template, missingVars, render, waLink, phoneDigits } from './funnel';
+import { PHASE_STYLE, Stage, StageId, Template, missingVars, render, waLink, phoneDigits, stageOf, variantLabel } from './funnel';
 
 /** Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~ e links clicáveis. */
 function waFormat(line: string, key: string): React.ReactNode[] {
@@ -97,7 +97,7 @@ export function SendModal({ user, templates, initialStage, vars, senderNumber, o
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-slate-700">Modelo</span>
             <select className={inputCls} value={tplId} onChange={(e) => pick(e.target.value)}>
-              {active.map((t) => <option key={t.id} value={t.id}>{STAGE_BY_ID[t.stage]?.label} · {t.name}</option>)}
+              {active.map((t) => <option key={t.id} value={t.id}>{stageOf(t.stage)?.label || t.name}{variantLabel(t.stage) ? ` · ${variantLabel(t.stage)}` : ''}</option>)}
             </select>
           </label>
           <label className="block">
