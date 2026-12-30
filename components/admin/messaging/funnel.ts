@@ -557,7 +557,8 @@ function matchJourney(j: JourneyId, u: UserRow, c: Ctx): Match | null {
   switch (j) {
     case 'renovacao': {
       if (u.status === 'past_due' && u.periodEnd) {
-        return { anchor: u.periodEnd, cycleStart: u.periodEnd - 2 * DAY, reason: `Renovação não confirmada · acesso até ${dateBR(u.graceUntil || u.periodEnd)}` };
+        const since = Math.min(u.periodEnd, now); // o gateway pode marcar atraso antes do fim do período
+        return { anchor: since, cycleStart: since - 2 * DAY, reason: `Renovação não confirmada · acesso até ${dateBR(u.graceUntil || u.periodEnd)}` };
       }
       if (u.status === 'active' && u.periodEnd && u.periodEnd > now) {
         const win = (u.planId === 'annual' ? 7 : 3) * DAY;
