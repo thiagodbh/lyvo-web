@@ -505,7 +505,7 @@ O Lyvo calcula a fatura, mostra o limite disponível e já joga as parcelas nos 
 
 Manda:
 👉 *dentista quinta às 15h*
-👉 *aniversário da Ana dia 20*
+👉 *aniversário da mãe dia 20*
 
 Ele guarda e te lembra na hora certa. Dinheiro e compromissos no mesmo lugar.`),
 
