@@ -564,7 +564,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     { q: 'Preciso baixar aplicativo?', a: 'Não. O Lyvo funciona no navegador do celular e do computador, em meulyvo.com. Se quiser, dá para colocar um atalho na tela inicial.' },
     { q: `Como funciona a garantia de ${GUARANTEE_DAYS} dias?`, a: <>Em até {GUARANTEE_DAYS} dias da compra, se o Lyvo não servir pra você, peça o reembolso pelo WhatsApp de suporte <b>{SUPPORT_WA_LABEL}</b> ou pelo e-mail <b>{SUPPORT_EMAIL}</b> e devolvemos o valor pago. Vale para o anual e para o mensal.</> },
     { q: 'O anual tem algo a mais que o mensal?', a: 'Não. É o mesmo Lyvo completo nos dois: texto, áudio e foto, projeção do mês, fatura do cartão e agenda. Muda só a forma de pagar: uma vez por ano (sai mais barato) ou todo mês.' },
-    { q: 'Como eu cancelo?', a: <><b>Mensal:</b> peça o cancelamento pelo WhatsApp de suporte <b>{SUPPORT_WA_LABEL}</b> ou pelo e-mail <b>{SUPPORT_EMAIL}</b>. A cobrança para e você usa até o fim do mês já pago, sem multa. <b>Anual:</b> é um pagamento único por 12 meses e não renova sozinho, então não há nada para cancelar. Nos primeiros {GUARANTEE_DAYS} dias, nos dois planos, devolvemos o valor pago.</> },
+    { q: 'Como eu cancelo?', a: <>Peça o cancelamento pelo WhatsApp de suporte <b>{SUPPORT_WA_LABEL}</b> ou pelo e-mail <b>{SUPPORT_EMAIL}</b>. Você continua usando até o fim do período já pago, sem multa. Nos primeiros {GUARANTEE_DAYS} dias, nos dois planos, devolvemos o valor pago.</> },
     { q: 'Como o Lyvo sabe em qual fatura entra a compra?', a: 'Ao cadastrar o cartão, você informa o melhor dia de compra e o vencimento. Com isso, cada compra e cada parcela vão para a fatura certa.' },
     { q: 'Posso importar a fatura do banco?', a: 'Pode. Mande o PDF ou o print da fatura ou do extrato. O Lyvo lê, mostra o que encontrou para você revisar e não duplica o que já estava lançado.' },
   ];
@@ -804,7 +804,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-name">Anual</div>
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
               <div className="lp-plan-per">por mês no plano anual</div>
-              <div className="lp-plan-bill">Cobrado uma vez ao ano: {annualTxt} · não renova sozinho</div>
+              <div className="lp-plan-bill">Cobrado uma vez ao ano: {annualTxt}</div>
               <div><span className="lp-plan-eco">Economize {economy}% vs. pagar mês a mês</span></div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-main" onClick={buyPlan(annualId, 'plans_annual')}>Começar no anual <Arrow /></button>

@@ -393,9 +393,9 @@ export function useStartCheckout(cfg: BillingConfig) {
           </div>
         </div>
         <dl className="divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm">
-          <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Plano</dt><dd className="font-semibold text-gray-900">{yearly ? "Anual · 12 meses de acesso" : "Mensal"}</dd></div>
+          <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Plano</dt><dd className="font-semibold text-gray-900">{yearly ? "Anual" : "Mensal"}</dd></div>
           <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Total hoje</dt><dd className="font-bold text-gray-900">{price}</dd></div>
-          <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Renovação</dt><dd className="text-right text-gray-900">{yearly ? "Não renova sozinho" : `${price} por mês, até você cancelar`}</dd></div>
+          {!yearly && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Renovação</dt><dd className="text-right text-gray-900">{price} por mês, até você cancelar</dd></div>}
         </dl>
         <a href={url} target="_blank" rel="noopener noreferrer"
           onClick={() => { open(plan, url, provider); setLinkPlan(null); }}
