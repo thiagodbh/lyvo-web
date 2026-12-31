@@ -900,7 +900,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
                 <div className="lp-sum" aria-live="polite">
                   {isMonthly
                     ? <span><b>Mensal: {monthlyTxt}/mês</b> · {GUARANTEE_DAYS} dias de garantia</span>
-                    : <span><b>Anual: {annualTxt}/ano</b> (R$ {aInt},{aDec}/mês) · {GUARANTEE_DAYS} dias de garantia</span>}
+                    : <span><b>Anual: R$ {aInt},{aDec}/mês</b> · {GUARANTEE_DAYS} dias de garantia</span>}
                   {/* troca de plano não mexe nos campos digitados (estado separado) */}
                   <button type="button" onClick={() => pickPlan(isMonthly ? annualId : monthlyId, 'modal')}>
                     {isMonthly ? `Trocar para anual (R$ ${aInt},${aDec}/mês)` : `Trocar para mensal (${monthlyTxt}/mês)`}
