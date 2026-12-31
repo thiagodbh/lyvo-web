@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
-import { countVisit, trackLead, trackPageView, trackViewContent } from '../services/metaPixel';
-import { UFS, authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, validateEmail, validateName, validatePassword, PASSWORD_MIN } from '../services/validation';
+import { countVisit, currentUtmContent, trackCadastroOpen, trackCadastroStart, trackCTAClick, trackPageView, trackPlanSelect, trackViewContent, type CtaPosition } from '../services/metaPixel';
+import { authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, validateEmail, validateName, validatePassword, PASSWORD_MIN } from '../services/validation';
+import { heroSubFor } from '../services/heroCopy';
+import { SUPPORT_EMAIL, SUPPORT_WA_LABEL, supportWaLink } from '../services/support';
 
 const GUARANTEE_DAYS = 7;
 // os dois planos têm exatamente os mesmos recursos; muda só a forma de pagar
-const PLAN_FEATURES = ['Chat por texto, áudio e foto', 'Cartões, contas e assinaturas ilimitados', 'Importação de fatura em PDF', 'Previsão do mês, limites e metas', 'Agenda com Google', 'Tudo o que vier de novo'];
+const PLAN_FEATURES = ['Lançamento por texto, áudio e foto', 'Projeção de fim de mês', 'Controle de fatura de cartão', 'Agenda integrada ao Google Calendar', 'Sem conectar seu banco'];
 
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />;
 const Row = ({ l, v, c }: { l: string; v: string; c?: string }) => <div className="r"><span>{l}</span><b style={c ? { color: c } : undefined}>{v}</b></div>;
@@ -322,6 +324,27 @@ const LP_CSS = `
 .lp-sticky .lp-btn{width:100%;box-shadow:0 18px 36px -12px rgba(11,20,38,.5)}
 @media (min-width:901px){.lp-sticky{display:none}}
 
+/* topo: eyebrow, preço e links */
+.lp-hero .lp-eyebrow{margin-bottom:18px}
+.lp-micro{margin-top:14px;font-size:14.5px;color:var(--text2)}
+.lp-micro b{color:var(--text)}
+.lp-sublinks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px}
+.lp-sublinks .lp-link{font-size:14px}
+@media (max-width:520px){.lp-hero-ctas .lp-btn-main{width:100%}}
+
+/* "se você se reconhece aqui" */
+.lp-match{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:960px;margin:0 auto}
+.lp-match article{background:#fff;border:1px solid var(--border);border-radius:24px;padding:28px}
+.lp-match h3{font-size:21px;font-weight:700;margin-bottom:10px}
+.lp-match p{font-size:15.5px;color:var(--text2)}
+.lp-match-cta{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:30px;text-align:center}
+@media (max-width:760px){.lp-match{grid-template-columns:1fr}.lp-match article{padding:22px}}
+
+/* modal: resumo do plano */
+.lp-sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:var(--mint);border:1px solid rgba(13,148,136,.3);border-radius:14px;padding:12px 14px;margin-bottom:18px;font-size:14px;color:var(--text)}
+.lp-sum b{font-weight:700}
+.lp-sum button{background:none;border:0;padding:0;cursor:pointer;font:700 13px var(--body);color:var(--teal-text);text-decoration:underline;text-underline-offset:3px}
+
 @media (prefers-reduced-motion:reduce){.lp *{transition:none!important;animation:none!important}.lp-rv{opacity:1;transform:none;filter:none}.lp-reveal-up{clip-path:none}}
 `;
 
@@ -330,9 +353,9 @@ const Shield = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 
 // Conversa do celular do topo: uma mensagem por passo, em loop.
 const CHAT: { c: 'u' | 'a' | 'dots'; t: string; s?: string }[] = [
-  { c: 'u', t: 'paguei 45 no mercado no pix' },
+  { c: 'u', t: 'gastei 42 no mercado' },
   { c: 'dots', t: '•••' },
-  { c: 'a', t: '✅ Despesa lançada', s: 'R$ 45,00 · Mercado · Pix' },
+  { c: 'a', t: '✅ Despesa lançada', s: 'R$ 42,00 · Mercado' },
   { c: 'u', t: 'comprei um tênis de 300 em 3x no nubank' },
   { c: 'dots', t: '•••' },
   { c: 'a', t: '💳 3x de R$ 100,00', s: '1ª parcela na fatura de janeiro' },
@@ -399,6 +422,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [sticky, setSticky] = useState(false);
+  const heroRef = useRef<HTMLElement>(null);
+  const heroCtaRef = useRef<HTMLDivElement>(null);
 
   /* ── Modal ── */
   const [showModal, setShowModal] = useState(false);
@@ -409,17 +434,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [birthDate, setBirthDate] = useState('');
-  const [city, setCity] = useState('');
-  const [userState, setUserState] = useState('');
-  const [income, setIncome] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [submitting, setSubmitting] = useState(false);
 
   const openLoginModal = () => { setIsSignUp(false); setFormError(null); setShowModal(true); setMenu(false); };
-  const openSignUpModal = () => { setIsSignUp(true); setFormError(null); setErrors({}); setShowModal(true); setMenu(false); trackLead(); };
+  const openSignUpModal = (position?: string) => { setIsSignUp(true); setFormError(null); setErrors({}); setShowModal(true); setMenu(false); trackCadastroOpen(position); };
+  /** 1º toque num campo do cadastro: CadastroStart (uma vez por sessão). */
+  const started = useRef(false);
+  const onStart = () => { if (isSignUp && !started.current) { started.current = true; trackCadastroStart(); } };
   const { cfg: billing } = useBillingConfig();
   const annual = billing.plans.find((p) => p.interval === 'year' && p.active);
   const monthly = billing.plans.find((p) => p.interval === 'month' && p.active);
@@ -433,14 +456,22 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const [chosenPlan, setChosenPlan] = useState<{ id: string; name: string; price: number; interval: string } | null>(null);
   const annualId = annual?.id || 'annual';
   const monthlyId = monthly?.id || 'monthly';
-  const pickPlan = (planId: string) => {
+  const pickPlan = (planId: string, source?: string) => {
     setPlanIntent(planId);
+    if (source) trackPlanSelect(planId, planId === monthlyId ? (monthly?.price ?? 24.9) : annualPrice, source);
     const p = billing.plans.find((x) => x.id === planId);
     setChosenPlan(p ? { id: p.id, name: p.name, price: p.price, interval: p.interval } : { id: planId, name: planId === monthlyId ? 'Plano Mensal' : 'Plano Anual', price: planId === monthlyId ? (monthly?.price ?? 24.9) : annualPrice, interval: planId === monthlyId ? 'month' : 'year' });
   };
-  const buyPlan = (planId: string) => (e?: React.MouseEvent) => { e?.preventDefault(); pickPlan(planId); openSignUpModal(); };
+  const buyPlan = (planId: string, position: CtaPosition) => (e?: React.MouseEvent) => {
+    e?.preventDefault(); trackCTAClick(position);
+    pickPlan(planId, position.startsWith('plans') ? 'plans' : undefined); openSignUpModal(position);
+  };
   /** CTAs principais: cadastro direto, com o anual (o plano da campanha) já escolhido. */
-  const startSignup = buyPlan(annualId);
+  const startSignup = (position: CtaPosition) => buyPlan(annualId, position);
+  const isMonthly = chosenPlan?.id === monthlyId;
+  const annualTxt = `R$ ${money(annualPrice)}`;
+  const monthlyTxt = `R$ ${mInt},${mDec}`;
+  const heroSub = heroSubFor(currentUtmContent());
   const closeModal = () => { setShowModal(false); setPassword(''); setFormError(null); setErrors({}); };
 
   const validators: Record<string, () => string | null> = {
@@ -448,21 +479,20 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     phone: () => validateBRMobile(phone),
     email: () => validateEmail(email),
     password: () => (isSignUp ? validatePassword(password) : (password ? null : 'Digite sua senha.')),
-    state: () => (userState && !UFS.includes(userState) ? 'Escolha uma UF da lista.' : null),
   };
   const check = (field: string) => setErrors((e) => ({ ...e, [field]: validators[field]?.() ?? null }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const fields = isSignUp ? ['name', 'phone', 'email', 'password', 'state'] : ['email', 'password'];
+    const fields = isSignUp ? ['name', 'phone', 'email', 'password'] : ['email', 'password'];
     const next: Record<string, string | null> = {};
     fields.forEach((f) => { next[f] = validators[f](); });
     setErrors(next);
     if (fields.some((f) => next[f])) return; // nada é apagado: só aponta o campo
     setSubmitting(true);
     try {
-      if (isSignUp) await onSignUp({ name: name.trim(), email: email.trim(), password, phone: normalizeBRMobile(phone), birthDate, city: city.trim(), state: userState, income, whatsappOptIn });
+      if (isSignUp) await onSignUp({ name: name.trim(), email: email.trim(), password, phone: normalizeBRMobile(phone), whatsappOptIn });
       else await onLogin(email, password);
       closeModal();
     } catch (err: any) {
@@ -474,13 +504,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   };
 
   useEffect(() => {
-    if (!document.getElementById('lyvo-lp3')) {
-      const el = document.createElement('style'); el.id = 'lyvo-lp3'; el.innerHTML = LP_CSS; document.head.appendChild(el);
-    }
-    return () => { document.getElementById('lyvo-lp3')?.remove(); };
-  }, []);
-
-  useEffect(() => {
     let raf = 0;
     const on = () => {
       cancelAnimationFrame(raf);
@@ -488,7 +511,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         const y = window.scrollY;
         setSolid(y > 20);
         const nearEnd = window.innerHeight + y > document.body.scrollHeight - 700;
-        setSticky(y > 640 && !nearEnd);
+        // aparece quando o botão do topo sai da tela (no celular o topo inclui o celular de exemplo, bem alto)
+        const ctaGone = heroCtaRef.current ? heroCtaRef.current.getBoundingClientRect().bottom < 0 : y > 640;
+        setSticky(ctaGone && !nearEnd);
       });
     };
     on();
@@ -534,19 +559,22 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' });
   };
 
-  const faq = [
-    { q: `Como funciona a garantia de ${GUARANTEE_DAYS} dias?`, a: `Você assina e usa tudo. Se por qualquer motivo não gostar, peça o reembolso em até ${GUARANTEE_DAYS} dias pelo e-mail lyvo-suporte@googlegroups.com e devolvemos 100% do valor. Sem perguntas.` },
-    { q: 'Preciso baixar aplicativo?', a: 'Não. O Lyvo funciona no navegador do celular e do computador, em meulyvo.com. Dá para adicionar à tela inicial e usar como app.' },
+  const faq: { q: string; a: React.ReactNode }[] = [
+    { q: 'O Lyvo conecta no meu banco ou mexe no meu dinheiro?', a: 'Não. O Lyvo não pede senha de banco, não se conecta à sua conta e não movimenta dinheiro. Você conta o que gastou por texto, áudio ou foto, ou importa o PDF da fatura.' },
+    { q: 'Preciso baixar aplicativo?', a: 'Não. O Lyvo funciona no navegador do celular e do computador, em meulyvo.com. Se quiser, dá para colocar um atalho na tela inicial.' },
+    { q: `Como funciona a garantia de ${GUARANTEE_DAYS} dias?`, a: <>Em até {GUARANTEE_DAYS} dias da compra, se o Lyvo não servir pra você, peça o reembolso pelo WhatsApp de suporte <b>{SUPPORT_WA_LABEL}</b> ou pelo e-mail <b>{SUPPORT_EMAIL}</b> e devolvemos o valor pago. Vale para o anual e para o mensal.</> },
+    { q: 'O anual tem algo a mais que o mensal?', a: 'Não. É o mesmo Lyvo completo nos dois: texto, áudio e foto, projeção do mês, fatura do cartão e agenda. Muda só a forma de pagar: uma vez por ano (sai mais barato) ou todo mês.' },
+    { q: 'Como eu cancelo?', a: <><b>Mensal:</b> peça o cancelamento pelo WhatsApp de suporte <b>{SUPPORT_WA_LABEL}</b> ou pelo e-mail <b>{SUPPORT_EMAIL}</b>. A cobrança para e você usa até o fim do mês já pago, sem multa. <b>Anual:</b> é um pagamento único por 12 meses e não renova sozinho, então não há nada para cancelar. Nos primeiros {GUARANTEE_DAYS} dias, nos dois planos, devolvemos o valor pago.</> },
     { q: 'Como o Lyvo sabe em qual fatura entra a compra?', a: 'Ao cadastrar o cartão, você informa o melhor dia de compra e o vencimento. Com isso, cada compra e cada parcela vão para a fatura certa.' },
     { q: 'Posso importar a fatura do banco?', a: 'Pode. Mande o PDF ou o print da fatura ou do extrato. O Lyvo lê, mostra o que encontrou para você revisar e não duplica o que já estava lançado.' },
-    { q: 'O Lyvo acessa minha conta do banco?', a: 'Não. O Lyvo não pede senha de banco e não movimenta dinheiro. Você conta o que gastou por mensagem, áudio, foto ou importando a fatura.' },
-    { q: 'Posso cancelar quando quiser?', a: 'Sim. O plano mensal não tem fidelidade. E nos primeiros 7 dias, qualquer plano tem reembolso total.' },
   ];
 
   const navLinks = [['como-funciona', 'Como funciona'], ['recursos', 'Recursos'], ['planos', 'Planos'], ['duvidas', 'Dúvidas']];
 
   return (
     <div className="lp">
+      {/* estilo junto com o HTML (antes entrava num efeito, depois da 1ª pintura: a página piscava sem estilo) */}
+      <style dangerouslySetInnerHTML={{ __html: LP_CSS }} />
       {/* ── NAV ── */}
       <header className={`lp-nav${solid ? ' solid' : ''}`}>
         <div className="lp-wrap lp-nav-in">
@@ -554,7 +582,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           <ul className="lp-links">{navLinks.map(([id, t]) => <li key={id}><a href={`#${id}`} onClick={goTo(id)}>{t}</a></li>)}</ul>
           <div className="lp-nav-r">
             <button className="lp-enter" onClick={openLoginModal}>Entrar</button>
-            <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora</button>
+            <button className="lp-btn lp-btn-main" onClick={startSignup('nav')}>Começar agora</button>
             <button className="lp-burger" aria-label="Abrir menu" onClick={() => setMenu(true)}><span /><span /><span /></button>
           </div>
         </div>
@@ -567,28 +595,47 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         </div>
         {navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}
         <div style={{ marginTop: 'auto', display: 'grid', gap: 10 }}>
-          <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora <Arrow /></button>
+          <button className="lp-btn lp-btn-main" onClick={startSignup('menu')}>Começar agora — {annualTxt}/ano <Arrow /></button>
           <button className="lp-btn lp-btn-line" onClick={openLoginModal}>Entrar na minha conta</button>
         </div>
       </div>
 
       {/* ── HERO ── */}
-      <section className="lp-hero">
+      <section className="lp-hero" ref={heroRef}>
         <div className="lp-wrap lp-hero-grid">
+          {/* sem animação de entrada: é o que aparece primeiro (e já veio pronto no HTML) */}
           <div>
-            <div className="lp-tag lp-rv"><b>NOVO</b>Importe a fatura do cartão em PDF</div>
-            <h1 className="lp-rv d1">Você não é <span className="lp-hl-coral">ruim com dinheiro.</span> O app anterior é que era <span className="lp-hl-teal">chato demais.</span></h1>
-            <p className="lp-hero-sub lp-rv d2">No Lyvo você só escreve <b>"gastei 45 no mercado"</b>. Ele lança, coloca na fatura certa, lembra das contas e mostra hoje como o seu mês vai fechar.</p>
-            <div className="lp-hero-ctas lp-rv d3">
-              <button className="lp-btn lp-btn-main" onClick={startSignup}>Quero organizar meu dinheiro <Arrow /></button>
+            <span className="lp-eyebrow">Controle de gastos + agenda, por conversa</span>
+            <h1>Você não é <span className="lp-hl-coral">ruim com dinheiro.</span> Só nunca viu o mês inteiro <span className="lp-hl-teal">antes dele acabar.</span></h1>
+            <p className="lp-hero-sub" style={{ margin: '20px 0 26px' }}>{heroSub}</p>
+            <div className="lp-hero-ctas" ref={heroCtaRef}>
+              <button className="lp-btn lp-btn-main" onClick={startSignup('hero')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+            </div>
+            <p className="lp-micro">Menos de <b>R$ {perDay} por dia</b> · <b>{GUARANTEE_DAYS} dias de garantia</b> · Pix ou cartão</p>
+            <div className="lp-sublinks">
+              <button className="lp-link" onClick={goTo('planos')}>Ver planos mensal e anual</button>
               <button className="lp-link" onClick={goTo('como-funciona')}>Ver como funciona</button>
             </div>
-            <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Não gostou? Devolvemos 100%, sem perguntas.</span></div>
           </div>
           <div className="lp-phone-wrap lp-rv d2">
             <HeroChat />
             <div className="lp-card c1"><small>Fatura Nubank · jan</small><b>R$ 1.240</b></div>
             <div className="lp-card c2"><small>Dezembro fecha com</small><b className="g">+ R$ 504</b></div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── SE VOCÊ SE RECONHECE ── */}
+      <section className="lp-sec cream" style={{ paddingTop: 64, paddingBottom: 64 }}>
+        <div className="lp-wrap">
+          <div className="lp-head c lp-rv"><h2 className="lp-h2">Se você se reconhece aqui, o Lyvo foi feito pra você</h2></div>
+          <div className="lp-match">
+            <article className="lp-rv"><h3>Chega o dia 20 e o dinheiro some</h3><p>Você não gastou com nada “grande”. Foram dezenas de gastos pequenos que ninguém somou. O Lyvo soma por você, todo dia, e avisa antes do buraco.</p></article>
+            <article className="lp-rv d1"><h3>A planilha que você abandonou em fevereiro</h3><p>Planilha exige disciplina todo dia. O Lyvo pede uma mensagem: “paguei 180 de luz”. Ele lança, categoriza e atualiza a projeção na hora.</p></article>
+          </div>
+          <div className="lp-match-cta lp-rv">
+            <button className="lp-btn lp-btn-main" onClick={startSignup('match')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+            <p className="lp-micro" style={{ marginTop: 0 }}>Menos de <b>R$ {perDay} por dia</b> · <b>{GUARANTEE_DAYS} dias de garantia</b> · Pix ou cartão</p>
           </div>
         </div>
       </section>
@@ -748,8 +795,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         <div className="lp-wrap">
           <div className="lp-head c lp-rv">
             <span className="lp-eyebrow">Planos</span>
-            <h2 className="lp-h2">Menos de R$ {perDay} por dia.</h2>
-            <p className="lp-lead">Escolha o plano, crie sua conta e comece agora. Com {GUARANTEE_DAYS} dias de garantia.</p>
+            <h2 className="lp-h2">Mesmo Lyvo completo. Você escolhe como pagar.</h2>
+            <p className="lp-lead">Os dois planos têm exatamente os mesmos recursos. Os dois têm {GUARANTEE_DAYS} dias de garantia.</p>
           </div>
           <div className="lp-prices">
             <div className="lp-plan best lp-rv">
@@ -757,30 +804,30 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-name">Anual</div>
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
               <div className="lp-plan-per">por mês no plano anual</div>
-              <div><span className="lp-plan-eco">Economize {economy}% em relação ao mensal</span></div>
-              <div className="lp-plan-bill">Cobrado uma vez ao ano: R$ {money(annualPrice)}</div>
+              <div className="lp-plan-bill">Cobrado uma vez ao ano: {annualTxt} · não renova sozinho</div>
+              <div><span className="lp-plan-eco">Economize {economy}% vs. pagar mês a mês</span></div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
-              <button className="lp-btn lp-btn-main" onClick={buyPlan(annual?.id || 'annual')}>Quero o anual <Arrow /></button>
-              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia: não gostou, devolvemos 100%</div>
+              <button className="lp-btn lp-btn-main" onClick={buyPlan(annualId, 'plans_annual')}>Começar no anual <Arrow /></button>
+              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia</div>
               <div className="lp-plan-note">Pix ou cartão · mesmo serviço completo nos dois planos</div>
             </div>
             <div className="lp-plan lp-rv d1">
               <div className="lp-plan-name">Mensal</div>
               <div className="lp-price"><small>R$</small><b>{mInt}</b><i>,{mDec}</i></div>
-              <div className="lp-plan-per">por mês · sem fidelidade</div>
-              <div className="lp-plan-bill">Cobrado todo mês: R$ {mInt},{mDec}</div>
+              <div className="lp-plan-per">por mês</div>
+              <div className="lp-plan-bill">Cobrado todo mês. Cancele quando quiser.</div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
-              <button className="lp-btn lp-btn-ink" onClick={buyPlan(monthly?.id || 'monthly')}>Assinar mensal <Arrow /></button>
-              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia: não gostou, devolvemos 100%</div>
+              <button className="lp-btn lp-btn-ink" onClick={buyPlan(monthlyId, 'plans_monthly')}>Começar no mensal <Arrow /></button>
+              <div className="lp-plan-guar">✓ {GUARANTEE_DAYS} dias de garantia</div>
               <div className="lp-plan-note">Pix ou cartão · mesmo serviço completo nos dois planos</div>
             </div>
           </div>
           <div className="lp-guar lp-rv">
             <div className="lp-seal"><div><b>{GUARANTEE_DAYS}</b>dias de<br />garantia</div></div>
             <div>
-              <h3>Não gostou? Devolvemos 100%. Sem perguntas.</h3>
-              <p>Assine e use à vontade. Se por qualquer motivo o Lyvo não for para você, peça o reembolso em até {GUARANTEE_DAYS} dias e devolvemos todo o valor.</p>
-              <p>É só mandar um e-mail para lyvo-suporte@googlegroups.com. Sem formulário, sem justificativa.</p>
+              <h3>{GUARANTEE_DAYS} dias de garantia, nos dois planos</h3>
+              <p>Em até {GUARANTEE_DAYS} dias, se o Lyvo não servir pra você, peça reembolso pelo WhatsApp de suporte e devolvemos o valor pago.</p>
+              <p>Suporte: <a href={supportWaLink('Olá! Quero falar sobre a garantia do Lyvo.')} target="_blank" rel="noopener noreferrer"><b>WhatsApp {SUPPORT_WA_LABEL}</b></a> ou <b>{SUPPORT_EMAIL}</b>. Sem formulário, sem justificativa.</p>
             </div>
           </div>
         </div>
@@ -802,9 +849,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         <div className="lp-wrap">
           <span className="lp-eyebrow lp-rv">Comece hoje</span>
           <h2 className="lp-rv d1">Daqui a 30 dias, você vai saber exatamente para onde foi o seu dinheiro.</h2>
-          <p className="lp-lead lp-rv d2">Crie sua conta em 30 segundos e faça seu primeiro lançamento agora.</p>
-          <button className="lp-btn lp-btn-main lp-rv d3" onClick={startSignup}>Começar agora <Arrow /></button>
-          <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Devolvemos 100%, sem perguntas.</span></div>
+          <p className="lp-lead lp-rv d2">Crie sua conta em menos de 1 minuto e faça seu primeiro lançamento hoje.</p>
+          <button className="lp-btn lp-btn-main lp-rv d3" onClick={startSignup('final')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+          <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Menos de R$ {perDay} por dia · Pix ou cartão.</span></div>
         </div>
       </section>
 
@@ -818,110 +865,67 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             </div>
             <div><h5>Produto</h5>{navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}</div>
             <div><h5>Legal</h5><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a></div>
-            <div><h5>Contato</h5><a href="mailto:lyvo-suporte@googlegroups.com">lyvo-suporte@googlegroups.com</a><a href="https://www.instagram.com/meulyvo" target="_blank" rel="noopener noreferrer">Instagram @meulyvo</a></div>
+            <div><h5>Suporte</h5><a href={supportWaLink()} target="_blank" rel="noopener noreferrer">WhatsApp {SUPPORT_WA_LABEL}</a><a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a><a href="https://www.instagram.com/meulyvo" target="_blank" rel="noopener noreferrer">Instagram @meulyvo</a></div>
           </div>
           <div className="lp-foot-bottom">© {new Date().getFullYear()} Lyvo · CNPJ 36.989.165/0001-85</div>
         </div>
       </footer>
 
       <div className={`lp-sticky${sticky ? ' show' : ''}`}>
-        <button className="lp-btn lp-btn-main" onClick={startSignup}>Começar agora · {GUARANTEE_DAYS} dias de garantia</button>
+        <button className="lp-btn lp-btn-main" onClick={startSignup('sticky')}>Começar — {annualTxt}/ano</button>
       </div>
 
       {/* ── MODAL LOGIN / CADASTRO ── */}
       {showModal && (
         <div onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
           style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(11,20,38,.7)', backdropFilter: 'blur(4px)', padding: '16px' }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 28, padding: '36px 32px', boxShadow: '0 32px 80px rgba(0,0,0,.3)', position: 'relative', maxHeight: '92vh', overflowY: 'auto' }}>
+          <div style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 28, padding: 'clamp(24px, 6vw, 36px) clamp(18px, 5vw, 32px)', boxShadow: '0 32px 80px rgba(0,0,0,.3)', position: 'relative', maxHeight: '92vh', overflowY: 'auto' }}>
 
             {/* Close */}
             <button onClick={closeModal} aria-label="Fechar" style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream2)', border: 'none', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>✕</button>
 
             {/* Header */}
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <img src="/brand/lyvo-icon-128.png" alt="Lyvo" width={52} height={52} style={{ display: 'block', margin: '0 auto 12px', width: 52, height: 52, objectFit: 'contain' }} />
-              <div style={{ fontFamily: 'var(--display)', fontSize: 24, fontWeight: 900, color: 'var(--ink)', letterSpacing: '-0.03em', marginBottom: 4 }}>
-                {isSignUp ? 'Crie sua conta' : invite ? `Olá, ${invite.firstName || 'tudo bem'}! 👋` : checkoutReturn ? 'Pagamento feito? Entre no Lyvo' : 'Acesse sua conta'}
+              {!isSignUp && <img src="/brand/lyvo-icon-128.png" alt="Lyvo" width={52} height={52} style={{ display: 'block', margin: '0 auto 12px', width: 52, height: 52, objectFit: 'contain' }} />}
+              <div style={{ fontFamily: 'var(--display)', fontSize: 22, fontWeight: 900, padding: '0 34px', textWrap: 'balance' as any, color: 'var(--ink)', letterSpacing: '-0.03em', marginBottom: 4 }}>
+                {isSignUp ? `Crie sua conta e assine o plano ${isMonthly ? 'mensal' : 'anual'}` : invite ? `Olá, ${invite.firstName || 'tudo bem'}! 👋` : checkoutReturn ? 'Pagamento feito? Entre no Lyvo' : 'Acesse sua conta'}
               </div>
               <div style={{ fontSize: 14, color: 'var(--text3)' }}>
-                {isSignUp ? `Leva menos de 1 minuto · ${GUARANTEE_DAYS} dias de garantia` : invite ? `Seus ${Math.round((invite.hours || 48) / 24)} dias de teste estão liberados. Entre com sua senha para começar.` : checkoutReturn ? 'Use o e-mail e a senha do seu cadastro no Lyvo. Assim que o pagamento confirmar, seu acesso abre.' : 'Bem-vindo de volta ao Lyvo'}
+                {isSignUp ? 'Leva menos de 1 minuto' : invite ? `Seus ${Math.round((invite.hours || 48) / 24)} dias de teste estão liberados. Entre com sua senha para começar.` : checkoutReturn ? 'Use o e-mail e a senha do seu cadastro no Lyvo. Assim que o pagamento confirmar, seu acesso abre.' : 'Bem-vindo de volta ao Lyvo'}
               </div>
             </div>
 
             <form onSubmit={handleSubmit} noValidate>
               {isSignUp && (
-                <div role="radiogroup" aria-label="Plano" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 18 }}>
-                  {[
-                    { id: annualId, t: 'Anual', p: `R$ ${aInt},${aDec}/mês`, s: `R$ ${money(annualPrice)} uma vez ao ano · economize ${economy}%` },
-                    { id: monthlyId, t: 'Mensal', p: `R$ ${mInt},${mDec}/mês`, s: 'Cobrado todo mês · sem fidelidade' },
-                  ].map((o) => {
-                    const on = (chosenPlan?.id || annualId) === o.id;
-                    return (
-                      <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => pickPlan(o.id)}
-                        style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 14, cursor: 'pointer', background: on ? 'var(--mint)' : '#fff',
-                          border: on ? '2px solid var(--teal)' : '1px solid var(--border)', fontFamily: 'var(--body)' }}>
-                        <div style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 14, color: 'var(--ink)' }}>{o.t}{o.id === annualId && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, color: 'var(--teal-text)', background: '#fff', padding: '2px 7px', borderRadius: 99 }}>-{economy}%</span>}</div>
-                        <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--ink)', marginTop: 2 }}>{o.p}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 2, lineHeight: 1.3 }}>{o.s}</div>
-                      </button>
-                    );
-                  })}
+                <div className="lp-sum" aria-live="polite">
+                  {isMonthly
+                    ? <span><b>Mensal: {monthlyTxt}/mês</b> · {GUARANTEE_DAYS} dias de garantia</span>
+                    : <span><b>Anual: {annualTxt}/ano</b> (R$ {aInt},{aDec}/mês) · {GUARANTEE_DAYS} dias de garantia</span>}
+                  {/* troca de plano não mexe nos campos digitados (estado separado) */}
+                  <button type="button" onClick={() => pickPlan(isMonthly ? annualId : monthlyId, 'modal')}>
+                    {isMonthly ? `Trocar para anual (R$ ${aInt},${aDec}/mês)` : `Trocar para mensal (${monthlyTxt}/mês)`}
+                  </button>
                 </div>
               )}
 
               <div style={{ display: 'grid', gap: 12 }}>
                 {isSignUp && (
                   <FormField label="Nome" error={errors.name}>
-                    <input type="text" autoComplete="name" value={name} onChange={e => { setName(e.target.value); setErrors((x) => ({ ...x, name: null })); }} onBlur={() => name && check('name')} placeholder="Como quer ser chamado?" aria-invalid={!!errors.name} style={fieldStyle(!!errors.name)} />
+                    <input type="text" autoComplete="name" autoCapitalize="words" enterKeyHint="next" onFocus={onStart} value={name} onChange={e => { setName(e.target.value); setErrors((x) => ({ ...x, name: null })); }} onBlur={() => name && check('name')} placeholder="Como quer ser chamado?" aria-invalid={!!errors.name} style={fieldStyle(!!errors.name)} />
                   </FormField>
                 )}
                 {isSignUp && (
                   <FormField label="WhatsApp" error={errors.phone}>
-                    <input type="tel" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={e => { setPhone(maskBRMobile(e.target.value)); setErrors((x) => ({ ...x, phone: null })); }} onBlur={() => phone && check('phone')} placeholder="(31) 99123-4567" aria-invalid={!!errors.phone} style={fieldStyle(!!errors.phone)} />
+                    <input type="tel" inputMode="numeric" autoComplete="tel-national" enterKeyHint="next" onFocus={onStart} value={phone} onChange={e => { setPhone(maskBRMobile(e.target.value)); setErrors((x) => ({ ...x, phone: null })); }} onBlur={() => phone && check('phone')} placeholder="(31) 99123-4567" aria-invalid={!!errors.phone} style={fieldStyle(!!errors.phone)} />
                   </FormField>
                 )}
                 <FormField label="E-mail" error={errors.email}>
-                  <input type="email" autoComplete="email" value={email} onChange={e => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: null })); }} onBlur={() => email && check('email')} placeholder="seu@email.com" aria-invalid={!!errors.email} style={fieldStyle(!!errors.email)} />
+                  <input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" onFocus={onStart} value={email} onChange={e => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: null })); }} onBlur={() => email && check('email')} placeholder="seu@email.com" aria-invalid={!!errors.email} style={fieldStyle(!!errors.email)} />
                 </FormField>
                 <FormField label="Senha" error={errors.password} hint={isSignUp && !errors.password ? `Mínimo de ${PASSWORD_MIN} caracteres` : undefined}>
-                  <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} value={password} onChange={e => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: null })); }} onBlur={() => isSignUp && password && check('password')} placeholder="••••••••" aria-invalid={!!errors.password} style={fieldStyle(!!errors.password)} />
+                  <input type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} enterKeyHint={isSignUp ? 'go' : 'done'} onFocus={onStart} value={password} onChange={e => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: null })); }} onBlur={() => isSignUp && password && check('password')} placeholder="••••••••" aria-invalid={!!errors.password} style={fieldStyle(!!errors.password)} />
                 </FormField>
               </div>
-
-              {isSignUp && (
-                <div style={{ marginTop: 12 }}>
-                  <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}
-                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--teal-text)', fontFamily: 'var(--body)' }}>
-                    {moreOpen ? '− Menos detalhes' : '+ Contar mais sobre você (opcional)'}
-                  </button>
-                  {moreOpen && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
-                      <FormField label="Nascimento">
-                        <input type="date" value={birthDate} onChange={e => setBirthDate(e.target.value)} style={fieldStyle(false)} />
-                      </FormField>
-                      <FormField label="UF" error={errors.state}>
-                        <select value={userState} onChange={e => { setUserState(e.target.value); setErrors((x) => ({ ...x, state: null })); }} style={{ ...fieldStyle(!!errors.state), color: userState ? 'var(--text)' : 'var(--text3)' }}>
-                          <option value="">Selecione</option>
-                          {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
-                        </select>
-                      </FormField>
-                      <FormField label="Cidade" style={{ gridColumn: '1 / -1' }}>
-                        <input type="text" autoComplete="address-level2" value={city} onChange={e => setCity(e.target.value)} placeholder="Sua cidade" style={fieldStyle(false)} />
-                      </FormField>
-                      <FormField label="Renda mensal média" style={{ gridColumn: '1 / -1' }}>
-                        <select value={income} onChange={e => setIncome(e.target.value)} style={{ ...fieldStyle(false), color: income ? 'var(--text)' : 'var(--text3)' }}>
-                          <option value="">Prefiro não dizer</option>
-                          <option value="Até 3k">Até R$ 3.000</option>
-                          <option value="3k-7k">R$ 3.001 a R$ 7.000</option>
-                          <option value="7k-15k">R$ 7.001 a R$ 15.000</option>
-                          <option value="15k-30k">R$ 15.001 a R$ 30.000</option>
-                          <option value="Acima 30k">Acima de R$ 30.000</option>
-                        </select>
-                      </FormField>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {isSignUp && (
                 <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '14px 0 16px', fontSize: 13, color: 'var(--text2)', lineHeight: 1.45, cursor: 'pointer' }}>
@@ -952,9 +956,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
 
               <button type="submit" disabled={submitting}
                 style={{ width: '100%', padding: '15px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--pill)', fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, cursor: 'pointer', opacity: submitting ? 0.6 : 1, transition: 'background .15s' }}>
-                {submitting ? 'Aguarde…' : isSignUp ? (chosenPlan?.id === monthlyId ? 'Criar conta e assinar o mensal' : 'Criar conta e assinar o anual') : invite ? 'Entrar e ativar meu teste' : checkoutReturn ? 'Entrar e acessar o Lyvo' : 'Entrar na minha conta'}
+                {submitting ? 'Aguarde…' : isSignUp ? 'Continuar para o pagamento' : invite ? 'Entrar e ativar meu teste' : checkoutReturn ? 'Entrar e acessar o Lyvo' : 'Entrar na minha conta'}
               </button>
-              {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '10px 0 0' }}>Depois do cadastro você vai direto para o pagamento (Pix ou cartão).</p>}
+              {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '10px 0 0' }}>Na próxima tela: Pix ou cartão, com seus dados já preenchidos.</p>}
             </form>
 
             {/* Toggle login/signup */}

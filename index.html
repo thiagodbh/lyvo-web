@@ -24,28 +24,18 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://meulyvo.com/og-image.png" />
-<script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      // Cores da marca (tiradas da logo). Antes estas classes eram usadas no app mas nunca definidas.
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              lyvo: {
-                primary: '#0D9488', light: '#5EE3C1', mid: '#12C2B4', dark: '#00877E',
-                secondary: '#10B981', accent: '#5EE3C1', ink: '#050A14',
-                text: '#0B1426', subtext: '#64748B', bg: '#F5F7FA',
-              },
-            },
-            fontFamily: { poppins: ['Poppins', 'Inter', 'system-ui', 'sans-serif'] },
-          },
-        },
-      };
+<script>
+      // Sessão conhecida neste navegador (gravada pelo App): não mostra o topo estático da landing
+      try {
+        var q = location.search;
+        if (localStorage.getItem('lyvo_authed_v1') === '1' || /[?&](view|teste|checkout)=/.test(q)) document.documentElement.className += ' lyvo-noshell';
+      } catch (e) {}
     </script>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800;900&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- fontes sem travar a 1ª pintura (até carregar, usa a fonte do sistema) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" /></noscript>
       <style>
       /* barra de menus acima da barra de gestos do iPhone */
       .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
@@ -53,10 +43,45 @@
       input[type="date"], input[type="time"], input[type="datetime-local"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
       input.lyvo-field[type="date"], input.lyvo-field[type="time"], input.lyvo-field[type="datetime-local"] { display: block; width: 100%; min-height: 46px; }
       input::-webkit-date-and-time-value { text-align: left; }
+      /* topo estático da landing: aparece antes do JavaScript (o React substitui pelo mesmo conteúdo) */
+      .lyvo-noshell #lp-shell { display: none; }
+      #lp-shell { font-family: Inter, -apple-system, system-ui, sans-serif; color: #0B1426; min-height: 100vh; -webkit-font-smoothing: antialiased; line-height: 1.55;
+        background: radial-gradient(60% 55% at 85% 20%, rgba(45,212,191,.20), transparent 70%), linear-gradient(180deg, #F3FBF9 0%, #fff 100%); }
+      #lp-shell .sh-nav { height: 66px; display: flex; align-items: center; justify-content: space-between; max-width: 1160px; margin: 0 auto; padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
+      #lp-shell .sh-logo { display: flex; align-items: center; gap: 9px; font: 700 20px Poppins, system-ui, sans-serif; letter-spacing: -.02em; }
+      #lp-shell .sh-in { max-width: 1160px; margin: 0 auto; padding: 46px max(20px, env(safe-area-inset-right)) 56px max(20px, env(safe-area-inset-left)); }
+      #lp-shell .sh-in > div { max-width: 640px; }
+      #lp-shell .sh-eb { display: inline-flex; align-items: center; gap: 8px; font: 700 12px Poppins, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #0F766E; margin-bottom: 18px; }
+      #lp-shell .sh-eb:before { content: ""; width: 18px; height: 2px; border-radius: 2px; background: currentColor; flex: none; }
+      #lp-shell h1 { font: 800 clamp(38px, 5.3vw, 66px)/1.08 Poppins, system-ui, sans-serif; letter-spacing: -.03em; margin: 0; text-wrap: balance; }
+      #lp-shell h1 .c { color: #F2603F; } #lp-shell h1 .t { color: #0D9488; }
+      #lp-shell .sh-sub { font-size: clamp(17px, 1.5vw, 19px); color: #3F4A60; max-width: 580px; margin: 20px 0 26px; }
+      #lp-shell .sh-cta { display: inline-flex; align-items: center; justify-content: center; border: 0; font: 600 16px Poppins, system-ui, sans-serif; border-radius: 14px; padding: 16px 26px; background: #0D9488; color: #fff; box-shadow: 0 10px 24px -10px rgba(13,148,136,.7); }
+      #lp-shell .sh-micro { margin-top: 14px; font-size: 14.5px; color: #3F4A60; }
+      #lp-shell .sh-micro b { color: #0B1426; }
+      @media (max-width: 960px) { #lp-shell .sh-in { padding-top: 34px; } }
+      @media (max-width: 520px) { #lp-shell .sh-cta { width: 100%; } }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="lp-shell" aria-hidden="true">
+      <div class="sh-nav"><span class="sh-logo"><img src="/brand/lyvo-icon-128.png" alt="" width="32" height="32" />Lyvo</span></div>
+      <div class="sh-in"><div>
+        <div class="sh-eb">Controle de gastos + agenda, por conversa</div>
+        <h1>Você não é <span class="c">ruim com dinheiro.</span> Só nunca viu o mês inteiro <span class="t">antes dele acabar.</span></h1>
+        <p class="sh-sub" id="sh-sub">Mande “gastei 42 no mercado” por texto, áudio ou foto. O Lyvo registra, organiza e mostra quanto ainda dá pra gastar até o fim do mês — junto com a sua agenda, sem conectar seu banco e sem baixar app.</p>
+        <script>
+          // subtítulo conforme o anúncio (cópia de services/heroCopy.ts)
+          try {
+            var u = (new URLSearchParams(location.search).get('utm_content') || (JSON.parse(localStorage.getItem('lyvo_acq_v1') || '{}').utm_content) || '').toLowerCase();
+            var M = {"sofa": "Mande “paguei 80 na farmácia” num áudio, sem levantar do sofá. O Lyvo registra, organiza e mostra quanto ainda dá pra gastar até o fim do mês — junto com a sua agenda, sem conectar seu banco e sem baixar app.", "planilha": "Nada de planilha pra preencher toda noite: mande “gastei 42 no mercado” por texto, áudio ou foto. O Lyvo registra, põe cada parcela na fatura certa e mostra quanto ainda dá pra gastar até o fim do mês — sem conectar seu banco e sem baixar app.", "caixa": "Mande “gastei 342 no mercado” antes de a sacola chegar no carro, por texto, áudio ou foto. O Lyvo registra, organiza e mostra quanto ainda dá pra gastar até o fim do mês — sem conectar seu banco e sem baixar app.", "caderno": "A meta de 2027 que leva 5 segundos: mande um áudio na hora do gasto. O Lyvo registra, organiza e mostra quanto ainda dá pra gastar até o fim do mês — sem fórmula, sem conectar seu banco e sem baixar app.", "meta2027": "O dia 20 não precisa ser um susto: conte os gastos por texto, áudio ou foto e veja quanto ainda dá pra gastar antes de comprar, não depois — junto com a sua agenda, sem conectar seu banco e sem baixar app."};
+            for (var k in M) if (u.indexOf(k) >= 0) { document.getElementById('sh-sub').textContent = M[k]; break; }
+          } catch (e) {}
+        </script>
+        <span class="sh-cta">Começar agora — R$ 197,90/ano</span>
+        <p class="sh-micro">Menos de <b>R$ 0,55 por dia</b> · <b>7 dias de garantia</b> · Pix ou cartão</p>
+      </div></div>
+    </div></div>
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>

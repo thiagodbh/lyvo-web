@@ -12,9 +12,6 @@ import { detectDeviceAsync } from './services/device';
 import { InstallGuide, captureInstallParam } from './components/InstallGuide';
 import { Settings, LogOut, X, Copy, Check, Compass } from 'lucide-react';
 import AppTour, { tourSeenLocally } from './components/AppTour';
-import ChatInterface from './components/ChatInterface';
-import FinanceDashboard from './components/FinanceDashboard';
-import AgendaView from './components/AgendaView';
 import LandingPage from './components/LandingPage';
 import { AppTab } from './types';
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -24,6 +21,17 @@ import { sendAttribution, trackCompleteRegistration } from './services/metaPixel
 
 // Admin carregado sob demanda: não pesa o app dos clientes
 const AdminApp = React.lazy(() => import('./components/admin/AdminApp'));
+// Telas do app logado sob demanda: a landing (anúncio) não baixa chat, gráficos e agenda
+const ChatInterface = React.lazy(() => import('./components/ChatInterface'));
+const FinanceDashboard = React.lazy(() => import('./components/FinanceDashboard'));
+const AgendaView = React.lazy(() => import('./components/AgendaView'));
+const TabFallback = () => <div className="flex flex-1 items-center justify-center text-sm text-gray-400">Carregando…</div>;
+
+// Dica síncrona de "tem sessão": o index.html a usa para não mostrar o topo estático da landing a quem já entrou,
+// e o App, para mostrar a landing na hora (sem tela de carregando) a quem nunca entrou.
+const AUTH_HINT = 'lyvo_authed_v1';
+const hasAuthHint = () => { try { return localStorage.getItem(AUTH_HINT) === '1'; } catch { return false; } };
+const setAuthHint = (on: boolean) => { try { if (on) localStorage.setItem(AUTH_HINT, '1'); else localStorage.removeItem(AUTH_HINT); } catch { /* */ } };
 
 captureAcquisition();
 captureInviteToken();
@@ -149,6 +157,8 @@ const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void
   const [referralCount, setReferralCount] = useState<number>(0);
   const [showSettings, setShowSettings] = useState(false);
   const [profileName, setProfileName] = useState('');
+  const [profileGaps, setProfileGaps] = useState(false);
+  const [gapsDismissed, setGapsDismissed] = useState(() => { try { return localStorage.getItem('lyvo_profile_optin_hide') === '1'; } catch { return false; } });
 
   const uid = authService.getCurrentUser()?.uid || '';
   const referralLink = `https://meulyvo.com?ref=${uid}`;
@@ -156,7 +166,12 @@ const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void
 
   useEffect(() => {
     if (uid) store.getReferralCount(uid).then(setReferralCount).catch(() => {});
-    if (uid) getDoc(doc(db, 'users', uid)).then((s) => setProfileName(((s.data() as any)?.name || '').trim())).catch(() => {});
+    if (uid) getDoc(doc(db, 'users', uid)).then((s) => {
+      const d: any = s.data() || {};
+      setProfileName((d.name || '').trim());
+      // dados que saíram do cadastro (nascimento, cidade, UF, renda): pedidos aqui, opcionais
+      setProfileGaps(!d.birthDate || !d.city || !d.state || !d.income);
+    }).catch(() => {});
   }, [uid]);
 
   const handleCopy = async () => {
@@ -240,6 +255,19 @@ const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void
 
       <PlanCard onSubscribe={onSubscribe} />
 
+      {profileGaps && !gapsDismissed && (
+        <div className="mx-4 mb-4 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-bold text-gray-900">Conte um pouco sobre você <span className="font-medium text-gray-400">(opcional)</span></p>
+              <p className="mt-0.5 text-sm text-gray-500">Nascimento, cidade e faixa de renda ajudam o Lyvo a dar dicas que fazem sentido pra você. Leva 20 segundos.</p>
+            </div>
+            <button type="button" aria-label="Agora não" onClick={() => { setGapsDismissed(true); try { localStorage.setItem('lyvo_profile_optin_hide', '1'); } catch { /* */ } }} className="shrink-0 text-lg leading-none text-gray-300 hover:text-gray-500">×</button>
+          </div>
+          <button type="button" onClick={() => setShowSettings(true)} className="mt-3 w-full rounded-xl bg-teal-50 py-2.5 text-sm font-bold text-teal-800 hover:bg-teal-100">Completar meu perfil</button>
+        </div>
+      )}
+
       {/* Cartão de indicação */}
       <div className="mx-4 mb-4">
         <div className="rounded-2xl p-5 text-white shadow-lg" style={{ background: 'linear-gradient(135deg, #1d4ed8, #4f46e5)' }}>
@@ -276,7 +304,7 @@ const ProfileScreen = ({ onLogout, onSubscribe, onTour }: { onLogout: () => void
           <Settings className="w-5 h-5" />
           <span>Configurações</span>
         </button>
-        {showSettings && <ProfileSettings onClose={() => setShowSettings(false)} onSaved={(p) => setProfileName(p.name.trim())} />}
+        {showSettings && <ProfileSettings onClose={() => setShowSettings(false)} onSaved={(p) => { setProfileName(p.name.trim()); setProfileGaps(!p.birthDate || !p.city || !p.state || !p.income); }} />}
         <button onClick={onTour} className="w-full flex items-center justify-center space-x-2 bg-white p-4 rounded-xl shadow-sm text-gray-700 font-medium border border-gray-100 hover:bg-gray-50 transition">
           <Compass className="w-5 h-5" />
           <span>Ver o tour do app</span>
@@ -397,6 +425,7 @@ function App() {
   React.useEffect(() => {
     const unsubscribe = authService.onChange((u) => {
       (async () => {
+        setAuthHint(!!u?.uid);
         if (!u?.uid) {
           store.clearUser();
           setIsAuthenticated(false);
@@ -483,6 +512,13 @@ function App() {
     setIsAuthorized(null);
   };
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const isAdminView = urlParams.get('view') === 'admin';
+  const landing = () => <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} invite={invite && ['sent', 'in_trial'].includes(invite.state) ? invite : null} checkoutReturn={cameFromCheckoutReturn()} />;
+
+  // quem nunca entrou neste navegador (ex.: veio do anúncio) vê a landing enquanto o login é conferido
+  if (isAuthenticated === null && !isAdminView && !hasAuthHint()) return landing();
+
   if (isAuthenticated === null) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center gap-4 bg-gray-50">
@@ -492,9 +528,6 @@ function App() {
     );
   }
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const isAdminView = urlParams.get('view') === 'admin';
-
   if (isAdminView) {
     return (
       <React.Suspense fallback={<div className="h-screen w-full flex items-center justify-center bg-slate-50 text-slate-500 text-sm">Carregando painel…</div>}>
@@ -503,9 +536,7 @@ function App() {
     );
   }
 
-  if (!isAuthenticated) {
-    return <LandingPage onLogin={handleLogin} onSignUp={handleSignUp} onResetPassword={(email) => authService.resetPassword(email)} invite={invite && ['sent', 'in_trial'].includes(invite.state) ? invite : null} checkoutReturn={cameFromCheckoutReturn()} />;
-  }
+  if (!isAuthenticated) return landing();
 
   if (isAuthorized === null) {
     return (
@@ -551,7 +582,7 @@ function App() {
   return (
     <div className="w-full bg-gray-50 relative overflow-hidden flex flex-col min-h-[100dvh] h-[100dvh]">
       <main className="flex-1 min-h-0 overflow-hidden relative flex flex-col bg-gray-50 md:bg-white/50 pb-16">
-        {renderContent()}
+        <React.Suspense fallback={<TabFallback />}>{renderContent()}</React.Suspense>
       </main>
       {showTour && !subscribe.open && (
         <AppTour onTab={setCurrentTab} onClose={(finished) => {

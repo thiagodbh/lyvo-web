@@ -7,8 +7,9 @@ import { Button, Card, cx, dateBR, ErrorBox, Field, inputCls, Kpi, Loading, Page
 const call = async <T,>(action: string, data: Record<string, any> = {}): Promise<T> =>
   (await httpsCallable(getFunctions(), 'adminTracking', { timeout: 60000 })({ ...data, action })).data as T;
 
-type Row = { utmContent: string; visits: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
-type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; byContent: Row[] };
+type Row = { utmContent: string; visits: number; ctaClicks?: number; signupOpens?: number; signupStarts?: number; planViews?: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
+type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; positions?: Record<string, number>; byContent: Row[] };
+const POS_LABEL: Record<string, string> = { nav: 'Menu (topo)', menu: 'Menu (celular)', hero: 'Topo', match: 'Bloco “se reconhece”', plans_annual: 'Card anual', plans_monthly: 'Card mensal', final: 'CTA final', sticky: 'Botão fixo (celular)', faq: 'Dúvidas' };
 type Purchase = { id: string; eventId: string; provider: string; planId: string | null; value: number; eventTime: number; createdAt: number; sentAt: number | null;
   status: string; attempts: number; note: string | null; response: any; payloadPreview: any; utm: Record<string, string>; alert: boolean; linked?: boolean };
 type Cfg = { enabled: boolean; testMode: boolean; testEventCode: string; pixelId: string; graphVersion: string };
@@ -101,8 +102,11 @@ export default function TrackingPage() {
         </div>}>
         {sumQ.error ? <ErrorBox error={sumQ.error} /> : !t ? <Loading /> : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Kpi label="Visitas" value={num(t.visits)} />
+              <Kpi label="Clicaram em começar" value={num(t.ctaClicks || 0)} sub={t.visits ? pct((t.ctaClicks || 0) / t.visits) : undefined} />
+              <Kpi label="Abriram o cadastro" value={num(t.signupOpens || 0)} />
+              <Kpi label="Começaram a preencher" value={num(t.signupStarts || 0)} sub={t.signupOpens ? pct((t.signupStarts || 0) / t.signupOpens) : undefined} />
               <Kpi label="Cadastros" value={num(t.signups)} sub={t.visits ? pct(t.signups / t.visits) : undefined} />
               <Kpi label="Checkouts" value={num(t.checkouts)} sub={t.signups ? pct(t.checkouts / t.signups) : undefined} />
               <Kpi label="Compras" value={num(t.purchases)} sub={`${num(t.sent)} enviadas à Meta · ${num(t.noConsent)} sem consentimento${t.unmatched ? ` · ${num(t.unmatched)} não associadas` : ''}${t.otherPending ? ` · ${num(t.otherPending)} aguardando` : ''}`} />
@@ -111,21 +115,24 @@ export default function TrackingPage() {
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead><tr className="text-left text-xs uppercase text-slate-500">
-                  <th className="py-2 pr-3">utm_content</th><th className="px-3 text-right">Visitas</th><th className="px-3 text-right">Cadastros</th><th className="px-3 text-right">Checkouts</th><th className="px-3 text-right">Compras</th><th className="px-3 text-right">Enviadas</th><th className="px-3 text-right">Sem consent.</th><th className="pl-3 text-right">Receita</th>
+                  <th className="py-2 pr-3">utm_content</th><th className="px-3 text-right">Visitas</th><th className="px-3 text-right">Cliques</th><th className="px-3 text-right">Abriu cad.</th><th className="px-3 text-right">Preencheu</th><th className="px-3 text-right">Cadastros</th><th className="px-3 text-right">Checkouts</th><th className="px-3 text-right">Compras</th><th className="px-3 text-right">Enviadas</th><th className="px-3 text-right">Sem consent.</th><th className="pl-3 text-right">Receita</th>
                 </tr></thead>
                 <tbody>{sumQ.data!.byContent.map((r) => (
                   <tr key={r.utmContent} className="border-t border-slate-100">
                     <td className="max-w-[260px] truncate py-2 pr-3 font-medium text-slate-800">{r.utmContent}</td>
-                    <td className="px-3 text-right">{num(r.visits)}</td><td className="px-3 text-right">{num(r.signups)}</td>
+                    <td className="px-3 text-right">{num(r.visits)}</td><td className="px-3 text-right">{num(r.ctaClicks || 0)}</td><td className="px-3 text-right">{num(r.signupOpens || 0)}</td><td className="px-3 text-right">{num(r.signupStarts || 0)}</td><td className="px-3 text-right">{num(r.signups)}</td>
                     <td className="px-3 text-right">{num(r.checkouts)}</td><td className="px-3 text-right font-semibold">{num(r.purchases)}</td>
                     <td className="px-3 text-right text-emerald-700">{num(r.sent)}</td><td className="px-3 text-right text-slate-500">{num(r.noConsent)}</td>
                     <td className="pl-3 text-right">{brl(r.revenue)}</td>
                   </tr>))}
-                  {!sumQ.data!.byContent.length && <tr><td colSpan={8} className="py-6 text-center text-slate-400">Sem dados no período.</td></tr>}
+                  {!sumQ.data!.byContent.length && <tr><td colSpan={11} className="py-6 text-center text-slate-400">Sem dados no período.</td></tr>}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-500">Visitas: 1 por navegador por dia. Cadastros e checkouts vêm do próprio Lyvo (não dependem do Pixel). Compras = todas as vendas confirmadas pelo gateway; “Enviadas” = aceitas pela Meta.</p>
+            {sumQ.data!.positions && Object.keys(sumQ.data!.positions).length > 0 && (
+              <p className="text-sm text-slate-600"><b>Onde clicam:</b> {(Object.entries(sumQ.data!.positions) as [string, number][]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${POS_LABEL[k] || k} ${num(v)}`).join(' · ')}</p>
+            )}
+            <p className="text-xs text-slate-500">Visitas: 1 por navegador por dia. Cliques, aberturas e preenchimento: 1 por sessão (contagem a partir de 31/12/2026). Cadastros e checkouts vêm do próprio Lyvo (não dependem do Pixel). Compras = todas as vendas confirmadas pelo gateway; “Enviadas” = aceitas pela Meta.</p>
           </div>
         )}
       </Card>

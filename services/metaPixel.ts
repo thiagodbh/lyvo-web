@@ -62,12 +62,50 @@ function once(key: string): boolean {
 }
 const canTrack = () => true;
 
-/** Landing page aberta (só deslogado). Uma vez por carregamento de página. */
-export function trackPageView() { if (pageViewSent) return; if (load()) { (window as any).fbq('track', 'PageView'); pageViewSent = true; } }
-/** Seção de planos apareceu na tela. Uma vez por sessão. */
-export function trackViewContent() { if (!canTrack() || !once('viewcontent')) return; track('ViewContent', { content_type: 'product', content_ids: ['annual', 'monthly'], content_name: 'Planos Lyvo' }); }
-/** Abriu o cadastro. Uma vez por sessão. */
-export function trackLead() { if (!canTrack() || !once('lead')) return; track('Lead', { content_name: 'Cadastro Lyvo' }); }
+function trackCustom(event: string, params?: Record<string, unknown>) {
+  if (!load()) return;
+  (window as any).fbq('trackCustom', event, params || {}, { eventID: newId(event) });
+}
+
+/** Funil próprio (painel → Rastreio): no máx. 1 de cada etapa por sessão. Falha silenciosa. */
+function funnel(step: 'cta' | 'open' | 'start' | 'plans', extra: Record<string, string> = {}) {
+  if (!once(`f_${step}`)) return;
+  try { httpsCallable(getFunctions(), 'trackFunnel')({ step, utm_content: currentUtmContent(), ...extra }).catch(() => {}); } catch { /* */ }
+}
+/** utm_content do anúncio desta visita (o da URL vence o 1º toque guardado). */
+export function currentUtmContent(): string {
+  try { return new URLSearchParams(location.search).get('utm_content') || getAcquisition().utm_content || ''; } catch { return ''; }
+}
+
+/** Landing page aberta (só deslogado). Uma vez por sessão: refresh não duplica. */
+export function trackPageView() { if (pageViewSent || !once('pageview')) { pageViewSent = true; load(); return; } if (load()) { (window as any).fbq('track', 'PageView'); pageViewSent = true; } }
+/** Seção de planos apareceu na tela (ViewContent + PlanView). Uma vez por sessão. */
+export function trackViewContent() {
+  if (once('viewcontent')) track('ViewContent', { content_type: 'product', content_ids: ['annual', 'monthly'], content_name: 'Planos Lyvo' });
+  if (once('planview')) trackCustom('PlanView');
+  funnel('plans');
+}
+export type CtaPosition = 'nav' | 'menu' | 'hero' | 'match' | 'plans_annual' | 'plans_monthly' | 'final' | 'sticky' | 'faq';
+/** Clique num CTA de compra, com a posição. 1 por posição por sessão. */
+export function trackCTAClick(position: CtaPosition) {
+  if (once(`cta_${position}`)) trackCustom('CTAClick', { position });
+  funnel('cta', { position });
+}
+/** Abriu o modal de cadastro (CadastroOpen + Lead, que já existia). 1 por sessão. */
+export function trackCadastroOpen(position?: string) {
+  if (once('cadastro_open')) trackCustom('CadastroOpen', position ? { position } : {});
+  if (once('lead')) track('Lead', { content_name: 'Cadastro Lyvo' });
+  funnel('open');
+}
+/** Começou a preencher o cadastro (1º campo tocado). 1 por sessão. */
+export function trackCadastroStart() {
+  if (once('cadastro_start')) trackCustom('CadastroStart');
+  funnel('start');
+}
+/** Escolheu/trocou o plano (card de planos ou troca no modal). 1 por plano por sessão. */
+export function trackPlanSelect(planId: string, value: number, source: string) {
+  if (once(`plan_select_${planId}`)) trackCustom('PlanSelect', { content_ids: [planId], value, currency: 'BRL', source });
+}
 /** Conta criada de fato (depois do signUp). Uma vez por sessão. */
 export function trackCompleteRegistration() { if (!canTrack() || !once('registration')) return; track('CompleteRegistration', { status: true }); }
 /** Abriu o pagamento (única exceção dentro do app logado). Uma vez por plano por sessão. */

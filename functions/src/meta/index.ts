@@ -61,6 +61,24 @@ export const trackVisit = onCall({ cors: true }, async (req) => {
   return { ok: true };
 });
 
+/** Etapas do funil antes do cadastro (o front manda no máx. 1 de cada por sessão). Sem dado pessoal. */
+const FUNNEL_STEPS: Record<string, string> = { cta: "ctaClicks", open: "signupOpens", start: "signupStarts", plans: "planViews" };
+const POSITIONS = ["nav", "menu", "hero", "match", "plans_annual", "plans_monthly", "final", "sticky", "faq"];
+export const trackFunnel = onCall({ cors: true }, async (req) => {
+  const field = FUNNEL_STEPS[str(req.data?.step, 20)];
+  if (!field) throw new HttpsError("invalid-argument", "Etapa inválida");
+  const content = key(req.data?.utm_content);
+  const patch: Record<string, unknown> = {
+    [field]: FV.increment(1),
+    [`${field}ByContent`]: { [content]: FV.increment(1) },
+    updatedAt: FV.serverTimestamp(),
+  };
+  const pos = str(req.data?.position, 20);
+  if (field === "ctaClicks" && POSITIONS.includes(pos)) patch.ctaByPosition = { [pos]: FV.increment(1) };
+  await db().doc(`trackingDaily/${today()}`).set(patch, { merge: true });
+  return { ok: true };
+});
+
 /** Cadastro e clique de pagar: guarda fbp/fbc/UTMs/URL/IP/user agent e o consentimento. */
 export const trackAttribution = onCall(async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Faça login");
@@ -216,14 +234,19 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
     case "summary": {
       const from = str(d.from, 10) || today(); const to = str(d.to, 10) || today();
       const fromTs = TS.fromDate(new Date(`${from}T00:00:00-03:00`)); const toTs = TS.fromDate(new Date(`${to}T23:59:59-03:00`));
-      type R = { visits: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
-      const zero = (): R => ({ visits: 0, signups: 0, checkouts: 0, purchases: 0, sent: 0, noConsent: 0, unmatched: 0, otherPending: 0, revenue: 0 });
+      type R = { visits: number; ctaClicks: number; signupOpens: number; signupStarts: number; planViews: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
+      const zero = (): R => ({ visits: 0, ctaClicks: 0, signupOpens: 0, signupStarts: 0, planViews: 0, signups: 0, checkouts: 0, purchases: 0, sent: 0, noConsent: 0, unmatched: 0, otherPending: 0, revenue: 0 });
       const rows: Record<string, R> = {};
       const row = (k: string) => (rows[k] ||= zero());
+      const positions: Record<string, number> = {};
       const days = await db().collection("trackingDaily").where(admin.firestore.FieldPath.documentId(), ">=", from).where(admin.firestore.FieldPath.documentId(), "<=", to).get();
       days.docs.forEach((x) => {
         const v = x.data();
         Object.entries(v.visitsByContent || {}).forEach(([k, n]) => { row(k).visits += Number(n) || 0; });
+        (["ctaClicks", "signupOpens", "signupStarts", "planViews"] as const).forEach((f) => {
+          Object.entries(v[`${f}ByContent`] || {}).forEach(([k, n]) => { row(k)[f] += Number(n) || 0; });
+        });
+        Object.entries(v.ctaByPosition || {}).forEach(([k, n]) => { positions[k] = (positions[k] || 0) + (Number(n) || 0); });
         // visitas gravadas antes da correção (campo literal "visitsByContent.<utm_content>")
         Object.entries(v).forEach(([k, n]) => { if (k.startsWith("visitsByContent.")) row(k.slice(16)).visits += Number(n) || 0; });
       });
@@ -240,7 +263,7 @@ export const adminTracking = onCall({ secrets: [META_CAPI_TOKEN], timeoutSeconds
         else r.otherPending++;
       });
       const total = Object.values(rows).reduce((a, r) => { (Object.keys(a) as (keyof R)[]).forEach((k) => { a[k] += r[k]; }); return a; }, zero());
-      return { from, to, total, byContent: Object.entries(rows).map(([utmContent, r]) => ({ utmContent, ...r })).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups || b.visits - a.visits) };
+      return { from, to, total, positions, byContent: Object.entries(rows).map(([utmContent, r]) => ({ utmContent, ...r })).sort((a, b) => b.purchases - a.purchases || b.signups - a.signups || b.visits - a.visits) };
     }
     case "purchases": {
       const s = await db().collection("metaEvents").orderBy("createdAt", "desc").limit(Math.min(Number(d.limit) || 300, 1000)).get();
