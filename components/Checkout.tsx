@@ -382,6 +382,8 @@ export function useStartCheckout(cfg: BillingConfig) {
     const { plan, url, provider } = linkPlan;
     const yearly = plan.interval === "year";
     const price = brl(plan.price);
+    // anual: sempre pelo valor do mês (decisão do Thiago, 31/12); o total aparece na página da Lastlink
+    const monthTxt = `${brl(Math.floor((plan.price / 12) * 100) / 100)}/mês`;
     return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onMouseDown={() => setLinkPlan(null)}>
       <div className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-6 text-left shadow-2xl sm:rounded-2xl" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Resumo do pagamento">
@@ -394,13 +396,13 @@ export function useStartCheckout(cfg: BillingConfig) {
         </div>
         <dl className="divide-y divide-gray-100 rounded-xl border border-gray-200 text-sm">
           <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Plano</dt><dd className="font-semibold text-gray-900">{yearly ? "Anual" : "Mensal"}</dd></div>
-          <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Total hoje</dt><dd className="font-bold text-gray-900">{price}</dd></div>
+          <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Valor</dt><dd className="font-bold text-gray-900">{yearly ? `${monthTxt} no plano anual` : `${price}/mês`}</dd></div>
           {!yearly && <div className="flex justify-between gap-3 px-4 py-2.5"><dt className="text-gray-500">Renovação</dt><dd className="text-right text-gray-900">{price} por mês, até você cancelar</dd></div>}
         </dl>
         <a href={url} target="_blank" rel="noopener noreferrer"
           onClick={() => { open(plan, url, provider); setLinkPlan(null); }}
           className="block w-full rounded-xl bg-lyvo-primary py-3.5 text-center font-bold text-white hover:bg-lyvo-dark">
-          Pagar {price} e começar
+          {yearly ? "Ir para o pagamento e começar" : `Pagar ${price} e começar`}
         </a>
         <p className="text-center text-xs text-gray-500">Pagamento seguro na {PROVIDER_LABEL[provider]}. Use o mesmo e-mail do cadastro.</p>
         <p className="rounded-xl bg-teal-50 px-4 py-3 text-xs font-medium leading-relaxed text-teal-900">🛡️ {GUARANTEE_MECHANIC}</p>
@@ -479,7 +481,7 @@ export function OlimpoCheckoutModal({ plan, profile, fallback, onClose }: {
         <div className="flex items-start gap-3">
           <img src="/brand/lyvo-icon-128.png" alt="" className="h-10 w-10 object-contain" />
           <div>
-            <h2 className="text-lg font-bold text-gray-900">{plan.name} · {brl(plan.price)} {PER[plan.interval] || ""}</h2>
+            <h2 className="text-lg font-bold text-gray-900">{plan.name} · {plan.interval === "year" ? `${brl(Math.floor((plan.price / 12) * 100) / 100)}/mês` : `${brl(plan.price)} ${PER[plan.interval] || ""}`}</h2>
             <p className="mt-0.5 text-sm text-gray-500">Pix ou cartão. Você será levado para a página segura da Olimpo Pay.</p>
           </div>
         </div>
@@ -603,8 +605,9 @@ export function SubscribeModal({ onClose, preselect }: { onClose: () => void; pr
                   {plan.highlight && <span className="rounded-full bg-lyvo-primary px-2 py-0.5 text-[10px] font-bold uppercase text-white">Melhor escolha</span>}
                 </div>
                 <div className="mt-0.5 text-sm text-gray-600">
-                  <strong>{brl(plan.price)}</strong> {PER[plan.interval] || ""}
-                  {plan.interval === "year" && <> · equivale a {brl(Math.floor((plan.price / 12) * 100) / 100)}/mês</>}
+                  {plan.interval === "year"
+                    ? <><strong>{brl(Math.floor((plan.price / 12) * 100) / 100)}/mês</strong> no plano anual · menos de {brl(Math.ceil((plan.price / 365) * 100) / 100)} por dia</>
+                    : <><strong>{brl(plan.price)}</strong> {PER[plan.interval] || ""}</>}
                 </div>
                 {plan.features?.[0] && <div className="mt-1 text-xs text-gray-500">{plan.features[0]}</div>}
               </div>

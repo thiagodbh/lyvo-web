@@ -91,7 +91,6 @@ export default function Paywall({ onLogout }: Props) {
             {plan.interval === "year" ? (
               <p className="text-gray-700">
                 <strong className="text-2xl text-gray-900">{brl(Math.floor((plan.price / 12) * 100) / 100)}</strong> por mês · menos de {brl(Math.ceil((plan.price / 365) * 100) / 100)} por dia
-                <span className="block text-sm text-gray-500">{brl(plan.price)} por ano{plan.installmentsText && routesFor(cfg, plan)[0]?.provider !== "olimpopay" ? <> · {plan.installmentsText}</> : null}</span>
               </p>
             ) : (
               <p className="text-gray-700">

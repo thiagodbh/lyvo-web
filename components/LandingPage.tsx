@@ -330,7 +330,7 @@ const LP_CSS = `
 .lp-micro b{color:var(--text)}
 .lp-sublinks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px}
 .lp-sublinks .lp-link{font-size:14px}
-@media (max-width:520px){.lp-hero-ctas .lp-btn-main{width:100%}}
+@media (max-width:520px){.lp-hero-ctas .lp-btn-main{width:100%}.lp-btn{padding-left:14px;padding-right:14px}.lp-btn-main svg{display:none}}
 
 /* "se você se reconhece aqui" */
 .lp-match{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:960px;margin:0 auto}
@@ -469,7 +469,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   /** CTAs principais: cadastro direto, com o anual (o plano da campanha) já escolhido. */
   const startSignup = (position: CtaPosition) => buyPlan(annualId, position);
   const isMonthly = chosenPlan?.id === monthlyId;
-  const annualTxt = `R$ ${money(annualPrice)}`;
+  // decisão do Thiago (31/12): o anual aparece sempre pelo valor do mês (ou por dia), nunca pelo total do ano
+  const annualTxt = `R$ ${aInt},${aDec}/mês no anual`;
   const monthlyTxt = `R$ ${mInt},${mDec}`;
   const heroSub = heroSubFor(currentUtmContent());
   const closeModal = () => { setShowModal(false); setPassword(''); setFormError(null); setErrors({}); };
@@ -595,7 +596,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
         </div>
         {navLinks.map(([id, t]) => <a key={id} href={`#${id}`} onClick={goTo(id)}>{t}</a>)}
         <div style={{ marginTop: 'auto', display: 'grid', gap: 10 }}>
-          <button className="lp-btn lp-btn-main" onClick={startSignup('menu')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+          <button className="lp-btn lp-btn-main" onClick={startSignup('menu')}>Começar agora — {annualTxt} <Arrow /></button>
           <button className="lp-btn lp-btn-line" onClick={openLoginModal}>Entrar na minha conta</button>
         </div>
       </div>
@@ -609,7 +610,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <h1>Você não é <span className="lp-hl-coral">ruim com dinheiro.</span> Só nunca viu o mês inteiro <span className="lp-hl-teal">antes dele acabar.</span></h1>
             <p className="lp-hero-sub" style={{ margin: '20px 0 26px' }}>{heroSub}</p>
             <div className="lp-hero-ctas" ref={heroCtaRef}>
-              <button className="lp-btn lp-btn-main" onClick={startSignup('hero')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+              <button className="lp-btn lp-btn-main" onClick={startSignup('hero')}>Começar agora — {annualTxt} <Arrow /></button>
             </div>
             <p className="lp-micro">Menos de <b>R$ {perDay} por dia</b> · <b>{GUARANTEE_DAYS} dias de garantia</b> · Pix ou cartão</p>
             <div className="lp-sublinks">
@@ -634,7 +635,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <article className="lp-rv d1"><h3>A planilha que você abandonou em fevereiro</h3><p>Planilha exige disciplina todo dia. O Lyvo pede uma mensagem: “paguei 180 de luz”. Ele lança, categoriza e atualiza a projeção na hora.</p></article>
           </div>
           <div className="lp-match-cta lp-rv">
-            <button className="lp-btn lp-btn-main" onClick={startSignup('match')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+            <button className="lp-btn lp-btn-main" onClick={startSignup('match')}>Começar agora — {annualTxt} <Arrow /></button>
             <p className="lp-micro" style={{ marginTop: 0 }}>Menos de <b>R$ {perDay} por dia</b> · <b>{GUARANTEE_DAYS} dias de garantia</b> · Pix ou cartão</p>
           </div>
         </div>
@@ -804,7 +805,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
               <div className="lp-plan-name">Anual</div>
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
               <div className="lp-plan-per">por mês no plano anual</div>
-              <div className="lp-plan-bill">Cobrado uma vez ao ano: {annualTxt}</div>
+              <div className="lp-plan-bill">Menos de R$ {perDay} por dia</div>
               <div><span className="lp-plan-eco">Economize {economy}% vs. pagar mês a mês</span></div>
               <ul>{PLAN_FEATURES.map((f) => <li key={f}>{f}</li>)}</ul>
               <button className="lp-btn lp-btn-main" onClick={buyPlan(annualId, 'plans_annual')}>Começar no anual <Arrow /></button>
@@ -850,7 +851,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
           <span className="lp-eyebrow lp-rv">Comece hoje</span>
           <h2 className="lp-rv d1">Daqui a 30 dias, você vai saber exatamente para onde foi o seu dinheiro.</h2>
           <p className="lp-lead lp-rv d2">Crie sua conta em menos de 1 minuto e faça seu primeiro lançamento hoje.</p>
-          <button className="lp-btn lp-btn-main lp-rv d3" onClick={startSignup('final')}>Começar agora — {annualTxt}/ano <Arrow /></button>
+          <button className="lp-btn lp-btn-main lp-rv d3" onClick={startSignup('final')}>Começar agora — {annualTxt} <Arrow /></button>
           <div className="lp-guar-line lp-rv d3"><Shield /><span><b>{GUARANTEE_DAYS} dias de garantia.</b> Menos de R$ {perDay} por dia · Pix ou cartão.</span></div>
         </div>
       </section>
@@ -872,7 +873,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
       </footer>
 
       <div className={`lp-sticky${sticky ? ' show' : ''}`}>
-        <button className="lp-btn lp-btn-main" onClick={startSignup('sticky')}>Começar — {annualTxt}/ano</button>
+        <button className="lp-btn lp-btn-main" onClick={startSignup('sticky')}>Começar — {annualTxt}</button>
       </div>
 
       {/* ── MODAL LOGIN / CADASTRO ── */}
