@@ -5,6 +5,7 @@ import { authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, va
 import { heroSubFor } from '../services/heroCopy';
 import { SUPPORT_EMAIL, SUPPORT_WA_LABEL, supportWaLink } from '../services/support';
 import { clarityTag, startClarity } from '../services/clarity';
+import { ANNUAL_PROMO, annualPromo } from '../services/promo';
 
 const GUARANTEE_DAYS = 7;
 // os dois planos têm exatamente os mesmos recursos; muda só a forma de pagar
@@ -332,6 +333,16 @@ const LP_CSS = `
 .lp-sublinks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px}
 .lp-sublinks .lp-link{font-size:14px}
 @media (max-width:520px){.lp-hero-ctas .lp-btn-main{width:100%}.lp-btn{padding-left:14px;padding-right:14px}.lp-btn-main svg{display:none}}
+@media (max-width:420px){.lp-btn-main{font-size:15px;padding-left:10px;padding-right:10px;letter-spacing:-.01em}}
+
+/* promoção de Ano Novo */
+.lp-promo+.lp-micro{margin-top:8px}
+.lp-promo{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:12px 0 0;padding:6px 12px;border-radius:999px;background:#FFF1EC;border:1px solid rgba(242,96,63,.35);color:#9A3412;font-size:14px;font-weight:600}
+.lp-promo s{color:#B45309;opacity:.75;font-weight:500}
+.lp-promo b{color:#0B1426}
+.lp-plan-was{font-size:15px;opacity:.7;margin-bottom:-4px}
+.lp-plan-was s{text-decoration-thickness:2px}
+.lp-plan-promo{display:inline-block;margin-bottom:8px;padding:3px 10px;border-radius:999px;background:#F2603F;color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.02em}
 
 /* "se você se reconhece aqui" */
 .lp-match{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:960px;margin:0 auto}
@@ -447,10 +458,12 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const { cfg: billing } = useBillingConfig();
   const annual = billing.plans.find((p) => p.interval === 'year' && p.active);
   const monthly = billing.plans.find((p) => p.interval === 'month' && p.active);
-  const annualPrice = annual?.price ?? 197.9;
+  const annualPrice = annual?.price ?? 149.9;
+  const promo = annualPromo(annualPrice);
   const annualMonth = Math.floor((annualPrice / 12) * 100) / 100;
   const money = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const [aInt, aDec] = money(annualMonth).split(',');
+  const wasTxt = money(promo.wasMonth);
   const [mInt, mDec] = money(monthly?.price ?? 24.9).split(',');
   const economy = annual && monthly ? Math.round((1 - annual.price / (monthly.price * 12)) * 100) : 34;
   const perDay = money(Math.ceil((annualPrice / 365) * 100) / 100);
@@ -630,6 +643,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <div className="lp-hero-ctas" ref={heroCtaRef}>
               <button className="lp-btn lp-btn-main" onClick={startSignup('hero')}>Começar agora — {annualTxt} <Arrow /></button>
             </div>
+            {promo.active && <div className="lp-promo">🎉 Ano Novo: de <s>R$ {wasTxt}</s> por <b>R$ {aInt},{aDec}/mês</b> no anual · {ANNUAL_PROMO.untilLabel}</div>}
             <p className="lp-micro">Menos de <b>R$ {perDay} por dia</b> · <b>{GUARANTEE_DAYS} dias de garantia</b> · Pix ou cartão</p>
             <div className="lp-sublinks">
               <button className="lp-link" onClick={goTo('planos')}>Ver planos mensal e anual</button>
@@ -821,6 +835,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
             <div className="lp-plan best lp-rv">
               <div className="lp-plan-tag">Mais escolhido</div>
               <div className="lp-plan-name">Anual</div>
+              {promo.active && <div><span className="lp-plan-promo">{ANNUAL_PROMO.name} · {ANNUAL_PROMO.untilLabel}</span></div>}
+              {promo.active && <div className="lp-plan-was">de <s>R$ {wasTxt}</s> por</div>}
               <div className="lp-price"><small>R$</small><b>{aInt}</b><i>,{aDec}</i></div>
               <div className="lp-plan-per">por mês no plano anual</div>
               <div className="lp-plan-bill">Menos de R$ {perDay} por dia</div>
@@ -919,7 +935,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
                 <div className="lp-sum" aria-live="polite">
                   {isMonthly
                     ? <span><b>Mensal: {monthlyTxt}/mês</b> · {GUARANTEE_DAYS} dias de garantia</span>
-                    : <span><b>Anual: R$ {aInt},{aDec}/mês</b> · {GUARANTEE_DAYS} dias de garantia</span>}
+                    : <span><b>Anual: {promo.active && <s style={{ fontWeight: 500, opacity: .6 }}>R$ {wasTxt}</s>} R$ {aInt},{aDec}/mês</b>{promo.active ? ` · ${ANNUAL_PROMO.name.toLowerCase()} ${ANNUAL_PROMO.untilLabel}` : ''} · {GUARANTEE_DAYS} dias de garantia</span>}
                   {/* troca de plano não mexe nos campos digitados (estado separado) */}
                   <button type="button" onClick={() => pickPlan(isMonthly ? annualId : monthlyId, 'modal')}>
                     {isMonthly ? `Trocar para anual (R$ ${aInt},${aDec}/mês)` : `Trocar para mensal (${monthlyTxt}/mês)`}

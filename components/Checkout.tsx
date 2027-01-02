@@ -40,7 +40,8 @@ export type BillingConfig = {
 // Usado se config/billing ainda não existir (ou não carregar): Lastlink principal (a Olimpo Pay fica de reserva)
 export const FALLBACK_BILLING: BillingConfig = {
   plans: [
-    { id: "annual", name: "Plano Anual", price: 197.9, interval: "year", installmentsText: "ou até 5x no cartão", highlight: true, active: true,
+    // anual em promoção de Ano Novo até 31/01/2027 (services/promo.ts); preço cheio: 197.9
+    { id: "annual", name: "Plano Anual", price: 149.9, interval: "year", installmentsText: "ou até 5x no cartão", highlight: true, active: true,
       features: ["Economize mais e tenha acesso completo ao LYVO o ano inteiro."],
       checkout: { lastlink: "https://lastlink.com/p/CA05DE2CE/checkout-payment/" } },
     { id: "monthly", name: "Plano Mensal", price: 24.9, interval: "month", active: true,

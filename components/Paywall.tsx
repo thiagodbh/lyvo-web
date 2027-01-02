@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ANNUAL_PROMO, annualPromo } from '../services/promo';
 import {
   takePlanIntent, CHECKOUT_FLAG, OlimpoCheckoutModal, PER, brl, primaryProviderLabel, routesFor, useBillingConfig, useProfileBasics, useStartCheckout,
   verifyPayment, visiblePlans,
@@ -90,6 +91,7 @@ export default function Paywall({ onLogout }: Props) {
             <h2 className="text-2xl font-bold text-gray-900">{plan.name}</h2>
             {plan.interval === "year" ? (
               <p className="text-gray-700">
+                {annualPromo(plan.price).active && <span className="mb-1 block text-sm font-semibold text-orange-700">🎉 {ANNUAL_PROMO.name} {ANNUAL_PROMO.untilLabel}: de <s>{brl(annualPromo(plan.price).wasMonth)}</s> por</span>}
                 <strong className="text-2xl text-gray-900">{brl(Math.floor((plan.price / 12) * 100) / 100)}</strong> por mês · menos de {brl(Math.ceil((plan.price / 365) * 100) / 100)} por dia
               </p>
             ) : (
