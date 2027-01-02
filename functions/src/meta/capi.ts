@@ -39,6 +39,11 @@ export interface PurchaseInput {
   userAgent: string | null;
 }
 
+function originOnly(u?: string): string | undefined {
+  if (!u) return undefined;
+  try { return new URL(u).origin + "/"; } catch { return undefined; }
+}
+
 /** Monta o evento. Só identificadores (com hash) e dados da compra — nada de renda, gastos, mensagens ou CPF. */
 export function buildPurchase(p: PurchaseInput) {
   const em = normEmail(p.email);
@@ -62,7 +67,8 @@ export function buildPurchase(p: PurchaseInput) {
     event_time: Math.floor(p.eventTime.getTime() / 1000),
     event_id: p.eventId,
     action_source: "website",
-    event_source_url: p.eventSourceUrl,
+    // o Pixel está na categoria "Serviço financeiro" (configuração básica da Meta): nada depois do domínio
+    event_source_url: originOnly(p.eventSourceUrl),
     user_data,
     custom_data,
   };

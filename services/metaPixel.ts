@@ -7,6 +7,7 @@
 // Purchase NUNCA sai daqui: vai só pelo servidor, quando o gateway confirma o pagamento.
 
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { clarityEvent } from './clarity';
 import { getAcquisition } from './acquisition';
 import './firebase';
 
@@ -70,6 +71,10 @@ function trackCustom(event: string, params?: Record<string, unknown>) {
 /** Funil próprio (painel → Rastreio): no máx. 1 de cada etapa por sessão. Falha silenciosa. */
 function funnel(step: 'cta' | 'open' | 'start' | 'plans', extra: Record<string, string> = {}) {
   if (!once(`f_${step}`)) return;
+  sendFunnel(step, extra);
+}
+function sendFunnel(step: string, extra: Record<string, string> = {}) {
+  clarityEvent(`funil_${step}`);
   try { httpsCallable(getFunctions(), 'trackFunnel')({ step, utm_content: currentUtmContent(), ...extra }).catch(() => {}); } catch { /* */ }
 }
 /** utm_content do anúncio desta visita (o da URL vence o 1º toque guardado). */
@@ -87,13 +92,16 @@ export function trackViewContent() {
 }
 export type CtaPosition = 'nav' | 'menu' | 'hero' | 'match' | 'plans_annual' | 'plans_monthly' | 'final' | 'sticky' | 'faq';
 /** Clique num CTA de compra, com a posição. 1 por posição por sessão. */
+// Pixel em "Serviço financeiro" (configuração básica): a Meta descarta parâmetros personalizados.
+// A posição, a origem e os erros ficam no funil próprio (painel → Rastreio); para a Meta vai só o nome do evento.
 export function trackCTAClick(position: CtaPosition) {
-  if (once(`cta_${position}`)) trackCustom('CTAClick', { position });
+  if (once(`cta_${position}`)) trackCustom('CTAClick');
   funnel('cta', { position });
 }
 /** Abriu o modal de cadastro (CadastroOpen + Lead, que já existia). 1 por sessão. */
 export function trackCadastroOpen(position?: string) {
-  if (once('cadastro_open')) trackCustom('CadastroOpen', position ? { position } : {});
+  void position;
+  if (once('cadastro_open')) trackCustom('CadastroOpen');
   if (once('lead')) track('Lead', { content_name: 'Cadastro Lyvo' });
   funnel('open');
 }
@@ -104,7 +112,20 @@ export function trackCadastroStart() {
 }
 /** Escolheu/trocou o plano (card de planos ou troca no modal). 1 por plano por sessão. */
 export function trackPlanSelect(planId: string, value: number, source: string) {
-  if (once(`plan_select_${planId}`)) trackCustom('PlanSelect', { content_ids: [planId], value, currency: 'BRL', source });
+  void source;
+  if (once(`plan_select_${planId}`)) trackCustom('PlanSelect', { content_ids: [planId], value, currency: 'BRL' });
+}
+/**
+ * Cada envio do cadastro e o resultado, sem dado pessoal: 'submit' (clicou), 'invalid' (campos barrados no
+ * front, com os nomes dos campos), 'error' (Firebase recusou, com o código) e 'ok'. Até 20 por sessão.
+ */
+export function trackSignupAttempt(outcome: 'submit' | 'invalid' | 'error' | 'ok', detail = '') {
+  try {
+    const k = 'lyvo_px_attempts'; const n = Number(sessionStorage.getItem(k) || 0);
+    if (n >= 20) return; sessionStorage.setItem(k, String(n + 1));
+  } catch { /* */ }
+  if (outcome === 'submit' && once('cadastro_submit')) trackCustom('CadastroSubmit');
+  sendFunnel(outcome, detail ? { detail: detail.slice(0, 60) } : {});
 }
 /** Conta criada de fato (depois do signUp). Uma vez por sessão. */
 export function trackCompleteRegistration() { if (!canTrack() || !once('registration')) return; track('CompleteRegistration', { status: true }); }

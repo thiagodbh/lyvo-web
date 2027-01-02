@@ -8,7 +8,16 @@ const call = async <T,>(action: string, data: Record<string, any> = {}): Promise
   (await httpsCallable(getFunctions(), 'adminTracking', { timeout: 60000 })({ ...data, action })).data as T;
 
 type Row = { utmContent: string; visits: number; ctaClicks?: number; signupOpens?: number; signupStarts?: number; planViews?: number; signups: number; checkouts: number; purchases: number; sent: number; noConsent: number; unmatched: number; otherPending: number; revenue: number };
-type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; positions?: Record<string, number>; byContent: Row[] };
+type Summary = { from: string; to: string; total: Omit<Row, 'utmContent'>; positions?: Record<string, number>; byContent: Row[];
+  sends?: { signupSubmits: number; signupInvalid: number; signupErrors: number; signupOk: number };
+  invalidByField?: Record<string, number>; errorsByCode?: Record<string, number> };
+const FIELD_LABEL: Record<string, string> = { name: 'Nome', phone: 'WhatsApp', email: 'E-mail', password: 'Senha' };
+const ERR_LABEL: Record<string, string> = {
+  'email-already-in-use': 'E-mail já cadastrado', 'invalid-email': 'E-mail inválido', 'weak-password': 'Senha fraca',
+  'network-request-failed': 'Sem conexão', 'too-many-requests': 'Muitas tentativas', 'permission-denied': 'Banco recusou o perfil',
+};
+const listOf = (m: Record<string, number> | undefined, label: Record<string, string>) =>
+  (Object.entries(m || {}) as [string, number][]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${label[k] || k} ${v}`).join(' · ');
 const POS_LABEL: Record<string, string> = { nav: 'Menu (topo)', menu: 'Menu (celular)', hero: 'Topo', match: 'Bloco “se reconhece”', plans_annual: 'Card anual', plans_monthly: 'Card mensal', final: 'CTA final', sticky: 'Botão fixo (celular)', faq: 'Dúvidas' };
 type Purchase = { id: string; eventId: string; provider: string; planId: string | null; value: number; eventTime: number; createdAt: number; sentAt: number | null;
   status: string; attempts: number; note: string | null; response: any; payloadPreview: any; utm: Record<string, string>; alert: boolean; linked?: boolean };
@@ -129,6 +138,16 @@ export default function TrackingPage() {
                 </tbody>
               </table>
             </div>
+            {sumQ.data!.sends && sumQ.data!.sends.signupSubmits > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                <p className="font-semibold text-slate-900">Envios do cadastro</p>
+                <p className="mt-1">
+                  {num(sumQ.data!.sends.signupSubmits)} cliques em “Continuar” · {num(sumQ.data!.sends.signupInvalid)} barrados no formulário · {num(sumQ.data!.sends.signupErrors)} recusados pelo servidor · <b>{num(sumQ.data!.sends.signupOk)} contas criadas</b>
+                </p>
+                {listOf(sumQ.data!.invalidByField, FIELD_LABEL) && <p className="mt-1 text-slate-600"><b>Campo que barrou:</b> {listOf(sumQ.data!.invalidByField, FIELD_LABEL)}</p>}
+                {listOf(sumQ.data!.errorsByCode, ERR_LABEL) && <p className="mt-1 text-slate-600"><b>Erro do servidor:</b> {listOf(sumQ.data!.errorsByCode, ERR_LABEL)}</p>}
+              </div>
+            )}
             {sumQ.data!.positions && Object.keys(sumQ.data!.positions).length > 0 && (
               <p className="text-sm text-slate-600"><b>Onde clicam:</b> {(Object.entries(sumQ.data!.positions) as [string, number][]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${POS_LABEL[k] || k} ${num(v)}`).join(' · ')}</p>
             )}

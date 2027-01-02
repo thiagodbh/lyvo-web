@@ -13,6 +13,7 @@ import { InstallGuide, captureInstallParam } from './components/InstallGuide';
 import { Settings, LogOut, X, Copy, Check, Compass } from 'lucide-react';
 import AppTour, { tourSeenLocally } from './components/AppTour';
 import LandingPage from './components/LandingPage';
+import { stopClarity } from './services/clarity';
 import { AppTab } from './types';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { captureAcquisition, getAcquisition } from './services/acquisition';
@@ -426,6 +427,7 @@ function App() {
     const unsubscribe = authService.onChange((u) => {
       (async () => {
         setAuthHint(!!u?.uid);
+        if (u?.uid) stopClarity(); // nada do app logado é gravado
         if (!u?.uid) {
           store.clearUser();
           setIsAuthenticated(false);

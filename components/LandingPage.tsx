@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { setPlanIntent, useBillingConfig } from './Checkout';
-import { countVisit, currentUtmContent, trackCadastroOpen, trackCadastroStart, trackCTAClick, trackPageView, trackPlanSelect, trackViewContent, type CtaPosition } from '../services/metaPixel';
+import { countVisit, currentUtmContent, trackCadastroOpen, trackCadastroStart, trackCTAClick, trackPageView, trackPlanSelect, trackSignupAttempt, trackViewContent, type CtaPosition } from '../services/metaPixel';
 import { authErrorToField, maskBRMobile, normalizeBRMobile, validateBRMobile, validateEmail, validateName, validatePassword, PASSWORD_MIN } from '../services/validation';
 import { heroSubFor } from '../services/heroCopy';
 import { SUPPORT_EMAIL, SUPPORT_WA_LABEL, supportWaLink } from '../services/support';
+import { clarityTag, startClarity } from '../services/clarity';
 
 const GUARANTEE_DAYS = 7;
 // os dois planos têm exatamente os mesmos recursos; muda só a forma de pagar
@@ -490,13 +491,19 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
     const next: Record<string, string | null> = {};
     fields.forEach((f) => { next[f] = validators[f](); });
     setErrors(next);
-    if (fields.some((f) => next[f])) return; // nada é apagado: só aponta o campo
+    if (isSignUp) trackSignupAttempt('submit');
+    if (fields.some((f) => next[f])) { // nada é apagado: só aponta o campo
+      if (isSignUp) trackSignupAttempt('invalid', fields.filter((f) => next[f]).join(','));
+      return;
+    }
     setSubmitting(true);
     try {
       if (isSignUp) await onSignUp({ name: name.trim(), email: email.trim(), password, phone: normalizeBRMobile(phone), whatsappOptIn });
       else await onLogin(email, password);
+      if (isSignUp) trackSignupAttempt('ok');
       closeModal();
     } catch (err: any) {
+      if (isSignUp) trackSignupAttempt('error', String(err?.code || err?.name || 'desconhecido'));
       const m = authErrorToField(err);
       if (m.field === 'form') setFormError(m.message); else setErrors((x) => ({ ...x, [m.field]: m.message }));
     } finally {
@@ -529,6 +536,17 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   }, []);
 
   // rastreio: visita (contador próprio), PageView e ViewContent
+  // Clarity: só depois que a página terminou de carregar (não disputa banda com o topo)
+  useEffect(() => {
+    const rec = () => setTimeout(() => {
+      startClarity();
+      clarityTag('utm_content', currentUtmContent());
+      clarityTag('utm_campaign', new URLSearchParams(location.search).get('utm_campaign') || '');
+    }, 1500);
+    if (document.readyState === 'complete') rec(); else window.addEventListener('load', rec, { once: true });
+    return () => window.removeEventListener('load', rec);
+  }, []);
+
   useEffect(() => {
     countVisit();
     trackPageView();
