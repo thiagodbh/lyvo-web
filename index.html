@@ -56,7 +56,7 @@
       #lp-shell h1 { font: 800 clamp(38px, 5.3vw, 66px)/1.08 Poppins, system-ui, sans-serif; letter-spacing: -.03em; margin: 0; text-wrap: balance; }
       #lp-shell h1 .c { color: #F2603F; } #lp-shell h1 .t { color: #0D9488; }
       #lp-shell .sh-sub { font-size: clamp(17px, 1.5vw, 19px); color: #3F4A60; max-width: 580px; margin: 20px 0 26px; }
-      #lp-shell .sh-cta { display: inline-flex; align-items: center; justify-content: center; border: 0; font: 600 16px Poppins, system-ui, sans-serif; border-radius: 14px; padding: 16px 26px; background: #0D9488; color: #fff; box-shadow: 0 10px 24px -10px rgba(13,148,136,.7); }
+      #lp-shell .sh-cta { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border: 0; font: 600 16px Poppins, system-ui, sans-serif; border-radius: 14px; padding: 16px 26px; background: #0D9488; color: #fff; box-shadow: 0 10px 24px -10px rgba(13,148,136,.7); }
       /* promo de Ano Novo (até 31/01/2027): mesma cara do .lp-promo da landing */
       #lp-shell .sh-promo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 12px 0 0; padding: 6px 12px; border-radius: 999px; background: #FFF1EC; border: 1px solid rgba(242,96,63,.35); color: #9A3412; font-size: 14px; font-weight: 600; }
       #lp-shell .sh-promo s { color: #B45309; opacity: .75; font-weight: 500; }
@@ -84,7 +84,7 @@
             for (var k in M) if (u.indexOf(k) >= 0) { document.getElementById('sh-sub').textContent = M[k]; break; }
           } catch (e) {}
         </script>
-        <span class="sh-cta">Começar agora — R$ 12,49/mês no anual</span>
+        <button type="button" class="sh-cta" onclick="window.__lyvoWantSignup=true;this.textContent='Abrindo o cadastro…'">Começar agora — R$ 12,49/mês no anual</button>
         <div class="sh-promo">🎉 Ano Novo: de <s>R$ 16,49</s> por <b>R$ 12,49/mês</b> no anual · até 31/01</div>
         <p class="sh-micro">Menos de <b>R$ 0,42 por dia</b> · <b>7 dias de garantia</b> · Pix ou cartão</p>
       </div></div>

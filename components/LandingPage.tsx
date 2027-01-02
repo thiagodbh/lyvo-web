@@ -352,6 +352,10 @@ const LP_CSS = `
 .lp-match-cta{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:30px;text-align:center}
 @media (max-width:760px){.lp-match{grid-template-columns:1fr}.lp-match article{padding:22px}}
 
+/* modal: cabe na tela visível (dvh: desconta as barras do Instagram/Safari) e o botão fica sempre à vista */
+.lp-modal-card{max-height:92vh;max-height:92dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.lp-modal-submit{position:sticky;bottom:calc(-1 * clamp(24px,6vw,36px));margin:0 calc(-1 * clamp(18px,5vw,32px));padding:12px clamp(18px,5vw,32px) clamp(14px,4vw,24px);background:linear-gradient(180deg,rgba(255,255,255,0),#fff 14px);z-index:2}
+
 /* modal: resumo do plano */
 .lp-sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:var(--mint);border:1px solid rgba(13,148,136,.3);border-radius:14px;padding:12px 14px;margin-bottom:18px;font-size:14px;color:var(--text)}
 .lp-sum b{font-weight:700}
@@ -487,6 +491,18 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
   const annualTxt = `R$ ${aInt},${aDec}/mês no anual`;
   const monthlyTxt = `R$ ${mInt},${mDec}`;
   const heroSub = heroSubFor(currentUtmContent());
+  // modal aberto: a página de trás não rola (no celular o dedo rolava a página e não o formulário)
+  useEffect(() => {
+    if (!showModal) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [showModal]);
+  // toque no botão do topo estático (antes do JS carregar): abre o cadastro assim que a página fica pronta
+  useEffect(() => {
+    const w = window as unknown as { __lyvoWantSignup?: boolean };
+    if (w.__lyvoWantSignup) { w.__lyvoWantSignup = false; startSignup('hero')(); }
+  }, []);
   const closeModal = () => { setShowModal(false); setPassword(''); setFormError(null); setErrors({}); };
 
   const validators: Record<string, () => string | null> = {
@@ -912,9 +928,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
 
       {/* ── MODAL LOGIN / CADASTRO ── */}
       {showModal && (
-        <div onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+        // toque fora NÃO fecha (no Instagram o toque perto da borda fechava o cadastro sem querer); fecha só no ✕
+        <div
           style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(11,20,38,.7)', backdropFilter: 'blur(4px)', padding: '16px' }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 28, padding: 'clamp(24px, 6vw, 36px) clamp(18px, 5vw, 32px)', boxShadow: '0 32px 80px rgba(0,0,0,.3)', position: 'relative', maxHeight: '92vh', overflowY: 'auto' }}>
+          <div className="lp-modal-card" style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 28, padding: 'clamp(24px, 6vw, 36px) clamp(18px, 5vw, 32px)', boxShadow: '0 32px 80px rgba(0,0,0,.3)', position: 'relative', overflowY: 'auto' }}>
 
             {/* Close */}
             <button onClick={closeModal} aria-label="Fechar" style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream2)', border: 'none', borderRadius: '50%', width: 36, height: 36, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>✕</button>
@@ -989,11 +1006,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLogin, onSignUp, onResetPas
                 <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: '#B91C1C', marginBottom: 16 }}>{formError}</div>
               )}
 
+              <div className="lp-modal-submit">
               <button type="submit" disabled={submitting}
                 style={{ width: '100%', padding: '15px', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--pill)', fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, cursor: 'pointer', opacity: submitting ? 0.6 : 1, transition: 'background .15s' }}>
                 {submitting ? 'Aguarde…' : isSignUp ? 'Continuar para o pagamento' : invite ? 'Entrar e ativar meu teste' : checkoutReturn ? 'Entrar e acessar o Lyvo' : 'Entrar na minha conta'}
               </button>
-              {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '10px 0 0' }}>Na próxima tela: Pix ou cartão, com seus dados já preenchidos.</p>}
+              {isSignUp && <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', margin: '8px 0 0' }}>Na próxima tela: Pix ou cartão, com seus dados já preenchidos.</p>}
+              </div>
             </form>
 
             {/* Toggle login/signup */}
